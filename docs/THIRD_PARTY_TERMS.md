@@ -83,7 +83,7 @@
 - **What we use:** `config.TRANSITOUS_PLAN_URL` (`/api/v5/plan`). Hosts: `api.transitous.org`, `transitous.org` (the sources link).
 - **What we send:** start and destination coordinates, date and time, transport modes; our User-Agent with the repository as contact (`config.TRANSITOUS_USER_AGENT`).
 - **Terms:** https://transitous.org/api/, https://transitous.org/doc/, https://transitous.org/sources/ (no dates on the pages, checked 2026-11-24; the sources page was read only in part).
-- **Allowed:** open-source, non-commercial projects that use few resources; light prototype testing. Conditions we meet today and must keep: the code is public under an open-source licence (`LICENSE`, MIT), and the User-Agent names the app, its version and a contact (`config.HTTP_USER_AGENT`).
+- **Allowed:** open-source, non-commercial projects that use few resources; light prototype testing. Conditions we meet today and must keep: the code is public under an open-source licence (`LICENSE`, MIT), in https://github.com/NMH1988/kids-events-finder-v2 since 2026-12-15 and in the Capstone repository it continues, and the User-Agent names the app, its version and a contact (`config.HTTP_USER_AGENT`; it still names the Capstone repository until T6.1 points it at v2, before any live run from v2).
 - **Limits and contact:** more than 720 `/plan` requests in 24 hours, many users or automated requests: contact Transitous first (Matrix channel). No scraping (a dataset download exists). Production endpoint only.
 - **Attribution:** a visible link to https://transitous.org/sources/ and the data sources' conditions, OpenStreetMap's included.
 - **Consequences:** best-effort service that may be stopped for any consumer at any time. Commercial use, or a private repository, is not allowed (`docs/LEGAL_COMPLIANCE.md`, data source register).
@@ -95,7 +95,7 @@
 - **Open questions:** which Google terms apply to the links; before a public launch, decide whether to keep them (`docs/LEGAL_COMPLIANCE.md`, "Before a public deployment": coordinates from OpenStreetMap).
 
 ### GitHub (repository, issues, pull requests, Actions)
-- **What we use:** the public repository, issues and PRs (the review reports are public comments), GitHub Actions for CI (`pull_request` with `contents: read`, no secrets). Host: `github.com` (also the contact in our User-Agent).
+- **What we use:** the public repositories https://github.com/NMH1988/kids-events-finder-v2 (since 2026-12-15, where the work continues) and https://github.com/NMH1988/kids-events-finder (the Capstone, as submitted), issues and PRs (the review reports are public comments), GitHub Actions for CI (`pull_request` with `contents: read`, no secrets). Host: `github.com` (also the contact in our User-Agent).
 - **Rules we keep:** no keys, personal data or local paths in anything pushed or posted (owner's rule 2, `CLAUDE.md`); review reports describe an open High or Critical finding without its payload.
 - **Terms:** https://docs.github.com/en/site-policy/github-terms/github-terms-of-service (not yet read: open question).
 
