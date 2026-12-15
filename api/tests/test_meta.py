@@ -21,12 +21,13 @@ def client() -> TestClient:
 
 
 def test_meta_returns_the_public_texts(client):
-    """The endpoint returns the notice, the label, the attributions and the version."""
+    """The endpoint returns the notice, the badge and warning, the attributions and the version."""
     response = client.get("/api/v1/meta")
     assert response.status_code == 200
     body = response.json()
     assert body["ai_notice"] == config.AI_NOTICE
-    assert body["ai_label"] == config.AI_LABEL
+    assert body["ai_badge"] == config.AI_BADGE
+    assert body["ai_warning"] == config.AI_WARNING
     assert body["version"] == config.APP_VERSION
     assert body["attributions"] == {
         "openstreetmap": external.ATTRIBUTION_OSM,
@@ -38,13 +39,16 @@ def test_meta_returns_the_public_texts(client):
 
 
 def test_the_notice_is_the_streamlit_wording_word_for_word():
-    """The notice and label moved unchanged; the Streamlit view reads the same constants."""
+    """The notice, badge and warning moved unchanged; the Streamlit view reads the constants."""
     assert config.AI_NOTICE == (
         "🤖 You are chatting with an AI assistant, not a person. Its answers are AI-generated and "
         "can be wrong. Please don't type names, exact ages, health information or contact details."
     )
     view = (config.ROOT / "views" / "chat.py").read_text(encoding="utf-8")
-    assert "AI_LABEL = config.AI_LABEL" in view
+    assert config.AI_BADGE == "AI-generated"
+    assert config.AI_WARNING == "This answer can be wrong; check the official websites."
+    assert "AI_BADGE = config.AI_BADGE" in view
+    assert "AI_WARNING = config.AI_WARNING" in view
     assert "st.info(config.AI_NOTICE)" in view
     assert "You are chatting with an AI assistant" not in view
 

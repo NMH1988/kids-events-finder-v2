@@ -22,5 +22,6 @@ class PublicMeta(BaseModel):
 
     version: str
     ai_notice: str
-    ai_label: str
+    ai_badge: str
+    ai_warning: str
     attributions: Attributions

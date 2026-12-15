@@ -6,11 +6,12 @@ from src.tools import external
 
 
 def public_meta() -> PublicMeta:
-    """Return the AI notice, the answer label, the attributions and the version."""
+    """Return the AI notice, the answer badge and warning, the attributions and the version."""
     return PublicMeta(
         version=config.APP_VERSION,
         ai_notice=config.AI_NOTICE,
-        ai_label=config.AI_LABEL,
+        ai_badge=config.AI_BADGE,
+        ai_warning=config.AI_WARNING,
         attributions=Attributions(
             openstreetmap=external.ATTRIBUTION_OSM,
             ticketmaster=external.ATTRIBUTION_TICKETMASTER,

@@ -40,12 +40,16 @@
         "additionalProperties": false,
         "description": "Public texts and the version; the web build prerenders them from packages/meta/meta.json.",
         "properties": {
-          "ai_label": {
-            "title": "Ai Label",
+          "ai_badge": {
+            "title": "Ai Badge",
             "type": "string"
           },
           "ai_notice": {
             "title": "Ai Notice",
+            "type": "string"
+          },
+          "ai_warning": {
+            "title": "Ai Warning",
             "type": "string"
           },
           "attributions": {
@@ -59,7 +63,8 @@
         "required": [
           "version",
           "ai_notice",
-          "ai_label",
+          "ai_badge",
+          "ai_warning",
           "attributions"
         ],
         "title": "PublicMeta",

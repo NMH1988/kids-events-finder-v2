@@ -39,13 +39,17 @@ export type Attributions = {
  */
 export type PublicMeta = {
     /**
-     * Ai Label
+     * Ai Badge
      */
-    ai_label: string;
+    ai_badge: string;
     /**
      * Ai Notice
      */
     ai_notice: string;
+    /**
+     * Ai Warning
+     */
+    ai_warning: string;
     attributions: Attributions;
     /**
      * Version

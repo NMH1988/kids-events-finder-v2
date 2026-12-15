@@ -33,5 +33,5 @@ def test_check_mode_reports_a_stale_file(tmp_path, monkeypatch, capsys):
 def test_meta_holds_only_public_texts():
     """meta.json has exactly the public fields: no settings, keys or URLs with parameters."""
     meta = json.loads(export_public_meta.meta_text())
-    assert set(meta) == {"version", "ai_notice", "ai_label", "attributions"}
+    assert set(meta) == {"version", "ai_notice", "ai_badge", "ai_warning", "attributions"}
     assert "?" not in json.dumps(meta)

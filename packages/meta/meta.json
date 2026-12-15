@@ -1,7 +1,8 @@
 {
   "version": "0.2.0",
   "ai_notice": "🤖 You are chatting with an AI assistant, not a person. Its answers are AI-generated and can be wrong. Please don't type names, exact ages, health information or contact details.",
-  "ai_label": "🤖 AI-generated answer: it can be wrong; check the official websites.",
+  "ai_badge": "AI-generated",
+  "ai_warning": "This answer can be wrong; check the official websites.",
   "attributions": {
     "openstreetmap": "Data © OpenStreetMap contributors, ODbL (openstreetmap.org/copyright)",
     "ticketmaster": "Event data from Ticketmaster Discovery API",
