@@ -1915,3 +1915,11 @@ def test_a_new_pause_after_a_failed_review_waits_and_runs_only_its_own_call(
     done = resume_turn(graph, thread, {"action": "approve"}, turn_start_index=second.start_index)
     assert done.status == "done"
     assert calls == [("get_weather_forecast", {"city": "Hamburg"})]
+
+
+def test_a_call_cut_by_a_stop_gets_no_source_credit(tools):
+    """T5.4 with T5.5: an outside call a stopped turn never ran is never credited later."""
+    graph, model, thread = _stop_turn("reject_then_limit_at_review", tools)
+    model.responses[:] = [AIMessage("Fine.")]
+    result = start_turn(graph, thread, "q2", **CONTEXT)
+    assert "get_weather_forecast" not in result.sources_used

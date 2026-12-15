@@ -69,6 +69,9 @@ class TurnResult:
     # Every answered tool call: name, args and "ran" (False when the parent rejected it); a memory
     # save also has "saved" (True only when its result holds the saved preference). T5.7.
     tools_used: list[dict] = field(default_factory=list)
+    # The live tools that ran anywhere in the conversation so far (not only in this turn), in the
+    # order of first use, so the UI credits data an answer reuses from an earlier turn (T5.5).
+    sources_used: list[str] = field(default_factory=list)
     # The app's own calculations in this turn (latest ticket comparison and budget check), shown
     # by the UI from the tool results, so money never depends on the model's text.
     calculations: dict[str, dict] = field(default_factory=dict)
@@ -223,6 +226,17 @@ def tool_runs(messages: list) -> list[dict]:
     return used
 
 
+def sources_used(messages: list) -> list[str]:
+    """Return the live tools that ran among the messages, each once, in the order of first use."""
+    # From the answered calls only (`tool_runs`): a rejected call reached no service, and the
+    # model's text is never read, so mentioning a source cannot add or hide its credit (T5.5).
+    names: list[str] = []
+    for run in tool_runs(messages):
+        if run["ran"] and run["name"] in config.LIVE_SOURCE_TOOLS and run["name"] not in names:
+            names.append(run["name"])
+    return names
+
+
 def _summarise(graph, run_config: dict, start_index: int, started: float) -> TurnResult:
     """Read the graph's state after a run and build the turn's result."""
     snapshot = graph.get_state(run_config)
@@ -234,6 +248,8 @@ def _summarise(graph, run_config: dict, start_index: int, started: float) -> Tur
         status="done",
         start_index=start_index,
         tools_used=tools_used,
+        # The whole thread, which the checkpointer keeps in full (the model sees a trimmed copy).
+        sources_used=sources_used(messages),
         calculations=calculations(new),
         remembered=remembered(new),
         input_tokens=sum(u.get("input_tokens", 0) for u in usage),

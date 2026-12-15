@@ -75,12 +75,9 @@ def test_budget_editor_keeps_unknown_amounts_empty():
 
 
 def _calculations_page():
-    """Render an answer's calculation box, attributions and AI label parts."""
-    import streamlit as st
+    """Render an answer's calculation box and attributions."""
+    from views.chat import _render_attributions, _render_calculations
 
-    from views.chat import AI_LABEL, _render_attributions, _render_calculations
-
-    st.caption(AI_LABEL)
     message = {
         "tools": [{"name": "get_weather_forecast", "args": {}}],
         "calculations": {
@@ -110,7 +107,6 @@ def test_money_and_sources_are_shown_by_the_app():
     assert len(at.dataframe) == 2
     assert any("56.00 EUR left" in t.value and "Zoo" in t.value for t in at.text)
     assert any("Open-Meteo" in c.value for c in at.caption)
-    assert any("AI-generated" in c.value for c in at.caption)
 
 
 def test_privacy_warning_for_the_parents_own_text_in_the_approval_panel():
@@ -132,13 +128,18 @@ def test_privacy_warning_for_the_parents_own_text_in_the_approval_panel():
 
 
 def _marker_page():
-    """Render an answer's AI label and machine-readable marker as the chat does."""
+    """Render an answer with its AI badge and machine-readable marker as the chat does."""
     import streamlit as st
 
-    from views.chat import AI_LABEL, AI_MARKER_HTML
+    from views.chat import _render_answer
+    from views.sidebar import Settings
 
-    st.caption(AI_LABEL)
-    st.html(AI_MARKER_HTML)
+    ss = st.session_state
+    ss.thread_id, ss.feedback_saved, ss.feedback_session = "marker", set(), "s"
+    settings = Settings(
+        country="DE", city="Berlin", model="m", auto_approve=False, multi_query=False, rerank=False
+    )
+    _render_answer(0, {"content": "Hello."}, settings)
 
 
 def test_every_answer_gets_the_machine_readable_ai_marker():
@@ -147,6 +148,7 @@ def test_every_answer_gets_the_machine_readable_ai_marker():
     assert not at.exception
     bodies = [h.proto.body for h in at.get("html")]
     assert any('data-ai-generated="true"' in b for b in bodies)
+    assert any("AI-generated" in m.value for m in at.markdown)
 
 
 def _over_budget_page():
@@ -415,13 +417,13 @@ def _ran_page():
 
 def test_a_rejected_call_adds_no_source_credit_and_no_feedback_tool():
     """T5.7 AC4: credits and the feedback's tools_used take only calls that ran."""
-    from src.tools.external import ATTRIBUTION_GEOCODING, ATTRIBUTION_OSM, ATTRIBUTION_WEATHER
+    from views.chat import ATTRIBUTIONS, GEOCODING_CREDIT
 
     at = AppTest.from_function(_ran_page, default_timeout=30).run()
     assert not at.exception
     credits = " ".join(c.value for c in at.caption)
-    assert ATTRIBUTION_WEATHER in credits and ATTRIBUTION_GEOCODING in credits
-    assert ATTRIBUTION_OSM not in credits
+    assert ATTRIBUTIONS["get_weather_forecast"] in credits and GEOCODING_CREDIT in credits
+    assert ATTRIBUTIONS["find_nearby_places"] not in credits
     rating = next(w for w in at.get("feedback") if w.key == "fb_t-ran_0")
     rating.set_value(1).run()
     assert not at.exception

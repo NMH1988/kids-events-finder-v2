@@ -76,6 +76,12 @@ TOOLS_REQUIRING_APPROVAL: frozenset[str] = frozenset(
 # confirms every long-term memory save, so no tool text can plant a preference (owner decision
 # 2026-11-25, T5.11, LEGAL_COMPLIANCE 2.11).
 TOOLS_ALWAYS_REVIEWED: frozenset[str] = frozenset({"check_budget", "remember_preference"})
+# Tools that bring data from an outside source whose licence asks for a credit. Every answer
+# credits each of them that ran so far in the conversation, also when the answer reuses an
+# earlier turn's results (LEGAL_COMPLIANCE 6.3, T5.5).
+LIVE_SOURCE_TOOLS: frozenset[str] = frozenset(
+    {"find_nearby_places", "search_family_events", "get_weather_forecast", "find_train_connection"}
+)
 # Tools whose results are the app's own money calculations; the UI shows them from the tool
 # results under the answer (never from the model's text).
 CALCULATION_TOOLS: frozenset[str] = frozenset({"compare_train_tickets", "check_budget"})

@@ -68,7 +68,7 @@ Deadline: **2026-12-16** (Capstone review). The owner tasks O1-O7 come first for
 | [T5.10](tickets/T5.10.md) | Harder retrieval evaluation set | M | T1.8 | todo |
 | [T5.4](tickets/T5.4.md) | Clear messages when the agent stops | S | T5.1 | in review |
 | [T5.3](tickets/T5.3.md) | Trip plan box from the tool results | L | none | todo |
-| [T5.5](tickets/T5.5.md) | Source credits for data from earlier turns | M | none | todo |
+| [T5.5](tickets/T5.5.md) | Source credits for data from earlier turns | M | none | done |
 | [T5.7](tickets/T5.7.md) | Hidden characters in model output and the knowledge base caption | M | T5.2 | done |
 | [T5.17](tickets/T5.17.md) | Malformed model output does not break the conversation | M | T5.7 | todo |
 | [T5.18](tickets/T5.18.md) | Every model step keeps its own message id | S | T5.7 | done |
