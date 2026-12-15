@@ -4,7 +4,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
-import meta from "@kof/meta/meta.json";
+// Node loads the spec as an ES module, which needs the JSON import attribute.
+import meta from "@kof/meta/meta.json" with { type: "json" };
 import { BASE_URL, ROOT, type Server, startApi, startCaddy, stop, waitForStatus } from "./servers";
 
 test.describe.configure({ mode: "serial" });
