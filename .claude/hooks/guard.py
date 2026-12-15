@@ -55,7 +55,7 @@ EUR_LEX_QUERY = re.compile(r"uri=CELEX:[0-9A-Z()]+")
 PYPI_PATH = re.compile(r"/pypi/[A-Za-z0-9._-]+/json")
 # Shell commands that reach the network other than through git and gh's PR commands: the legal
 # reviewer may not run them, so its allowlist cannot be bypassed through the shell.
-_GIT = r"\bgit(?:\s+-c\s+\S+|\s+-(?!c(?:\s|$))[a-z]+|\s+--\S+)*\s+"
+_GIT = r"(?<![a-z0-9_.-])git(?:\.exe)?(?:\s+-c\s+\S+|\s+-(?!c(?:\s|$))[a-z]+|\s+--\S+)*\s+"
 _NET_WORDS = (
     r"curl|wget|iwr|irm|invoke-webrequest|invoke-restmethod|start-bitstransfer|certutil|bitsadmin"
     r"|nc|ncat|netcat|telnet|ssh|scp|sftp|ftp|rsync|socat|nslookup|dig"
@@ -64,22 +64,27 @@ _INTERPRETERS = r"python3?|py|deno|perl|ruby|php|powershell|pwsh|cmd|bash|sh|zsh
 LEGAL_SHELL_NETWORK = re.compile(
     r"(?<![a-z0-9_.-])(?:" + _NET_WORDS + r")(?:\.exe)?(?![a-z0-9_.-])"
     r"|(?<![a-z0-9_.-])(?:" + _INTERPRETERS + r")(?:\.exe)?(?:\s+-\S+)*?"
-    r"\s+(?:-[a-z]*[ce][a-z]*|--eval|/c|-command|-encodedcommand)(?![a-z0-9_-])"
-    r"|(?<![a-z0-9_.-])node(?:\.exe)?(?:\s+-\S+)*?\s+(?:-[a-z]*[cep][a-z]*|--eval|--print)"
-    r"(?![a-z0-9_-])"
+    r"\s+(?:-[a-z]*[ce]|--eval\b|/c\b|-command\b|-encodedcommand\b)"
+    r"|(?<![a-z0-9_.-])node(?:\.exe)?(?:\s+-\S+)*?\s+(?:-[a-z]*[cep]|--eval\b|--print\b)"
     r"|(?<![a-z0-9_.-])gh_[a-z_]+="
     r"|" + _GIT + r"(?:push|pull|remote|clone|ls-remote|submodule|config|archive\s+--remote)\b"
     r"|" + _GIT + r"fetch\b(?!(?:\s+-q|\s+--quiet)*\s+origin\s+pull/\d+/head(?:\s+-q|\s+--quiet)*"
-    r"(?:\s*\d?>&?\s*[a-z0-9/_.-]+)*\s*(?:$|[;&|)\n]))"
+    r"(?:(?:\s+\d>|\s*>)&?\s*[a-z0-9/_.-]+){0,3}\s*(?:$|[;&|)\n]))"
+    r"|(?<![a-z0-9_.-])git(?:\.exe)?\s+-[^;&|\n]*?\sfetch\b"
     r"|-m\s+(?:http\.server|pip|webbrowser|ensurepip|urllib|smtplib|ftplib)\b"
     r"|(?<![a-z0-9_.-])(?:eval|source|trap|xdg-open|explorer|start-process|send-email)(?![a-z0-9_.-])"
     r"|/dev/(?:stdin|tcp|udp)\b"
     r"|(?:^|[;&|(`\n])\s*\$"
 )
 # "git -C <folder>" is allowed; "git -c <setting>" can point git at another host.
-GIT_SETTING = re.compile(r"\bgit\b(?:\s+-\S+)*?\s+-c(?:\s|$)")
-# Limits on a search pattern, so translating and matching it stays fast.
-PATTERN_LIMITS = {"length": 200, "*": 8, "{": 4}
+GIT_SETTING = re.compile(
+    r"(?<![A-Za-z0-9_.-])(?i:git)(?:\.exe)?(?:\s+-C\s+\S+|\s+-(?![Cc](?:\s|$))\S+)*?"
+    r"\s+(?:-c(?:\s|$)|--config-env\b)"
+)
+# Limits on a search pattern and a shell command, so translating and matching stays fast.
+PATTERN_LIMITS = {"length": 200, "*": 8, "**": 3, "{": 4, "/": 12}
+SHELL_LIMIT = 16000
+DATA_HEAD_LIMIT = 4000
 # The only gh commands the legal reviewer runs (its rules): reading and commenting on a PR or issue.
 LEGAL_GH = re.compile(r"gh\s+(?:pr|issue)\s+(?:view|diff|checks|list|comment)\b")
 LEGAL_GH_OFF_REPO = re.compile(r"\s(?:-r\S*|--repo\b)|https?://")
@@ -153,14 +158,36 @@ KEY_DUMPS = [
 PR_CHECKOUTS = [
     (re.compile(r"\bgh\s+(?:pr\s+checkout|co)\b"), "checking out a PR"),
     (re.compile(r"\bpull/[^\s:]+:"), "checking out a PR"),
+]
+# Rules judged one command segment at a time (split at ; & | and newlines): every pattern of a
+# rule must occur in the same segment. Each search is linear, so a long command stays fast.
+SEGMENT_RULES = [
     (
-        re.compile(
-            _GIT + r"(?:checkout|switch|worktree\s+add|reset|merge|rebase|cherry-pick|pull|branch"
-            r"|tag|restore|read-tree)\b[^;&|\n]*(?:fetch_head|\bpull/)"
+        (
+            re.compile(
+                _GIT + r"(?:checkout|switch|worktree\s+add|reset|merge|rebase|cherry-pick|pull"
+                r"|branch|tag|restore|read-tree)\b"
+            ),
+            re.compile(r"fetch_head|\bpull/"),
         ),
         "checking out a PR",
     ),
+    (
+        (
+            re.compile(r"(?<![a-z0-9_.-])git(?:\.exe)?\b"),
+            re.compile(r"\s(?:config\b|-c\s|--config-env\b)"),
+            re.compile(
+                r"core\.(?:fsmonitor|hookspath|sshcommand|pager|editor|askpass)|alias\.|filter\."
+                r"|credential\.helper|diff\.[^\s=]*\.textconv|include\.path|includeif\."
+            ),
+        ),
+        "a git setting that runs a program",
+    ),
 ]
+IN_PLACE_EDIT = (
+    re.compile(r"(?<![a-z0-9_.-])(?:sed|perl)(?![a-z0-9_.-])"),
+    re.compile(r"\s-[a-z]*i"),
+)
 # Text sent on stdin through a quoted heredoc to a command that only stores it (a PR comment,
 # a PR or issue body, a commit message) is data, not a command: only its first line is judged.
 _WORD = r"(?:[^\s<>;&|`$()'\"#\\]|'[^'\n]*'|\"[^\"\n`$\\]*\")"
@@ -172,7 +199,8 @@ DATA_SINK = re.compile(
     r"[ \t]+(?:--body-file|-F|--file)[ =]-[ \t]*<<(-?)'([A-Za-z0-9_]+)'[ \t]*",
 )
 # git check-ignore only reports whether a path is ignored; it never reads the file.
-_PLAIN_PATH = r"(?:[A-Za-z0-9._/~-]+|'[A-Za-z0-9._/~-]+'|\"[A-Za-z0-9._/~-]+\")"
+_PATH_WORD = r"[A-Za-z0-9._/~][A-Za-z0-9._/~-]*"
+_PLAIN_PATH = r"(?:" + _PATH_WORD + r"|'" + _PATH_WORD + r"'|\"" + _PATH_WORD + r"\")"
 CHECK_IGNORE = re.compile(
     r"git[ \t]+check-ignore(?:[ \t]+-{1,2}[a-z][a-z-]*)*(?:[ \t]+" + _PLAIN_PATH + r")+"
 )
@@ -182,7 +210,7 @@ _PATH_ERRORS = (OSError, ValueError)
 # A shell command that names the settings, this hook or git's command hooks and could change them.
 GUARD_FILES = re.compile(r"\.claude/(?:settings[^/\s'\"]*\.json|hooks)|\.git/(?:hooks|config)\b")
 WRITES = re.compile(
-    r"(?<![-=])>|\b(?:sed|perl)\b[^;&|\n]*\s-[a-z]*i"
+    r"(?<![-=])>"
     r"|" + _START + r"(?:tee|cp|copy|mv|move|rm|del|erase|ren|rename|truncate|ln|mklink|chmod"
     r"|attrib|icacls|set-content|sc|out-file|add-content|ac|new-item|ni|remove-item|ri|move-item"
     r"|mi|copy-item|cpi|rename-item|rni|clear-content|clc|python|python3|py|node|powershell|pwsh"
@@ -190,11 +218,6 @@ WRITES = re.compile(
     r"|" + _GIT + r"(?:checkout|restore|reset|rm|mv|apply|am|stash|switch|merge|pull|rebase)\b"
 )
 # git settings that make a later git command run a program.
-GIT_RUNNERS = re.compile(
-    r"\bgit\b[^;&|\n]*?\s(?:config\b[^;&|\n]*|-c\s+)(?:core\.(?:fsmonitor|hookspath|sshcommand"
-    r"|pager|editor|askpass)|alias\.|filter\.|credential\.helper|diff\.[^\s=]*\.textconv"
-    r"|include\.path|includeif\.)"
-)
 INTERPRETER_NAMES = frozenset(
     f"{name}{suffix}"
     for name in ("python", "python3", "py", "pythonw")
@@ -448,6 +471,8 @@ def pattern_problem(folded: str, basename_only: bool = False) -> str | None:
         len(folded) > PATTERN_LIMITS["length"]
         or folded.count("*") > PATTERN_LIMITS["*"]
         or folded.count("{") > PATTERN_LIMITS["{"]
+        or folded.count("**") > PATTERN_LIMITS["**"]
+        or folded.count("/") > PATTERN_LIMITS["/"]
     ):
         return "a pattern too long or complex for the guard to judge"
     if any(SHORT_NAME.search(segment) for segment in folded.split("/")):
@@ -476,9 +501,12 @@ def shell_to_check(command: str) -> str:
     """Return what the shell rules judge: the command, or only the first line of a data heredoc."""
     if ODD_CHARACTERS.search(command):
         return command
-    if "\n" not in command.strip() and CHECK_IGNORE.fullmatch(command.strip()):
+    plain = command.strip()
+    if "\n" not in plain and len(plain) <= DATA_HEAD_LIMIT and CHECK_IGNORE.fullmatch(plain):
         return ""
     lines = command.split("\n")
+    if len(lines[0]) > DATA_HEAD_LIMIT:
+        return command
     head = DATA_SINK.fullmatch(lines[0].strip(" \t"))
     if not head:
         return command
@@ -493,14 +521,29 @@ def shell_to_check(command: str) -> str:
 def check_shell(command: str) -> str | None:
     """Refuse a shell command that names a never-open path, dumps keys or checks out a PR."""
     folded = _fold(shell_to_check(command))
-    if GUARD_FILES.search(folded) and WRITES.search(folded):
+    segments = re.split(r"[;&|\n]", folded)
+    if GUARD_FILES.search(folded) and (
+        WRITES.search(folded) or any(_all_in(IN_PLACE_EDIT, part) for part in segments)
+    ):
         return "a change to the Claude Code settings, the guard hook or git's own files"
-    if GIT_RUNNERS.search(folded):
-        return "a git setting that runs a program"
+    for patterns, label in SEGMENT_RULES:
+        if label != "checking out a PR" and any(_all_in(patterns, part) for part in segments):
+            return label
     label = _named(folded, NAMED_PATHS) or _named(folded, SHELL_CHROMA)
     if label:
         return f"never-open path ({label})"
-    return _named(folded, KEY_DUMPS) or _named(folded, PR_CHECKOUTS)
+    found = _named(folded, KEY_DUMPS) or _named(folded, PR_CHECKOUTS)
+    if found:
+        return found
+    for patterns, label in SEGMENT_RULES:
+        if label == "checking out a PR" and any(_all_in(patterns, part) for part in segments):
+            return label
+    return None
+
+
+def _all_in(patterns: tuple[re.Pattern[str], ...], text: str) -> bool:
+    """Tell whether every pattern occurs in the text."""
+    return all(pattern.search(text) for pattern in patterns)
 
 
 def licence_listing(project: str) -> str | None:
@@ -514,16 +557,27 @@ def licence_listing(project: str) -> str | None:
 
 
 def _blank_argument(match: re.Match[str]) -> str:
-    """Turn a quoted string with a blank or shell operator into one word, else unquote it."""
-    inner = match.group(0)[1:-1]
+    """Turn a quoted argument with a blank or operator into one word; unquote anything else."""
+    quoted = match.group(0)
+    inner = quoted[1:-1]
+    if quoted.startswith('"') and re.search(r"[`$]", inner):
+        return inner  # bash runs `$(...)`, backticks and variables inside double quotes
     return "_" if re.search(r"[\s|;&<>()`$]", inner) else inner
 
 
 def check_legal_shell(command: str, project: str) -> str | None:
     """Refuse a legal-reviewer shell command that could reach the network."""
-    if GIT_SETTING.search(_clean(shell_to_check(command))):
-        return "a network command the legal reviewer may not run"
-    judged = _clean(shell_to_check(command)).lower()
+    refused = "a network command the legal reviewer may not run"
+    raw = _clean(shell_to_check(command))
+    if re.search(r"\\['\"]", raw):
+        return refused  # an escaped quote changes which quotes pair up
+    for spelling in (raw.replace("\\", "/"), raw.replace("\\", "")):
+        unquoted = re.sub(
+            r"[\"']", "", re.sub(r"'[^'\n]*'|\"[^\"\n]*\"", _blank_argument, spelling)
+        )
+        if GIT_SETTING.search(unquoted):
+            return refused
+    judged = raw.lower()
     for variant in (judged.replace("\\", "/"), judged.replace("\\", "")):
         refused_here = _legal_network(variant, command, project)
         if refused_here:
@@ -584,6 +638,8 @@ def check(event: dict, project: str, home: str) -> str | None:
         return check_search(tool_input, tool, cwd, home, project)
     if tool in SHELL_TOOLS:
         command = str(tool_input.get("command") or "")
+        if len(shell_to_check(command)) > SHELL_LIMIT:
+            return "a command too long for the guard to judge"
         if event.get("agent_type") == LEGAL_REVIEWER:
             refused = check_legal_shell(command, project)
             if refused:

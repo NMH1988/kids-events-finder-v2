@@ -238,10 +238,16 @@ The users are parents, but the app handles data about children, who are speciall
   or anything inside a `.git/` folder or a file named like a `python` interpreter, so they cannot
   switch the block off; in the shell, a command that names the settings, the hook, `.git/hooks` or
   `.git/config` and could write them is refused, as a tripwire only. The owner changes them by hand.
-  Not covered: a hard link to a key file; the user's own git configuration; token stores outside the
-  list above (git and GitHub CLI credentials, `~/.ssh/`); a `python` placed on the `PATH` (the hook
-  runs with the first one, as `python -I -S`). The settings ask Claude Code to refuse the call when
-  the hook cannot run or runs past its 10 s timeout (not yet tried live).
+  A shell command over 16,000 characters and a search pattern beyond the hook's limits are refused,
+  so every call is judged quickly. Not covered: a hard link to a key file; the user's own git
+  configuration and git settings that run a program but are not on the hook's list; token stores
+  outside the list above (git and GitHub CLI credentials, `~/.ssh/`); a `python` placed on the
+  `PATH` (the hook runs with the first one, as `python -I -S`); blank and control characters that
+  PowerShell reads differently from the hook; search patterns with a backslash, a `..` inside
+  braces, a drive-relative form, or a literal folder after a wildcard that leads to a copy of a key
+  file deeper in the tree; the legal reviewer's licence listing, which the hook compares with its
+  agent file, a file the tools can edit. The settings ask Claude Code to refuse the call when the
+  hook cannot run or runs past its 10 s timeout (not yet tried live).
 - **2.10 No tracing, quiet logs.** No LangSmith or other third-party tracing, observability or
   error-reporting service (they would receive messages, age groups and trip settings): the tracing
   switches in `config.TRACING_ENV_OFF` are forced off in `src/llm.py`. Libraries that log request
