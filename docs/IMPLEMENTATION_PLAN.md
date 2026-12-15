@@ -88,7 +88,7 @@ Deadline: **2026-12-16** (Capstone review). The owner tasks O1-O7 come first for
 | [T4.2](tickets/T4.2.md) | Activity variety suggestions | L | T4.1 | todo |
 | [T4.3](tickets/T4.3.md) | Live train data and Web Push notifications | L | T3.4, T4.1 | todo |
 | [T6.1](tickets/T6.1.md) | v2 skeleton: monorepo, CI, security headers and the AI notice page | L | none (review: T6.2) | todo |
-| [T6.2](tickets/T6.2.md) | Reviewer agents know the v2 stack: TypeScript, pnpm and Caddy | S | none | in progress |
+| [T6.2](tickets/T6.2.md) | Reviewer agents know the v2 stack: TypeScript, pnpm and Caddy | S | none | done |
 
 ## Epic 1: Foundation
 
