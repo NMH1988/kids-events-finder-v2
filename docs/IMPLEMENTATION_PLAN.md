@@ -66,7 +66,7 @@ Deadline: **2026-12-16** (Capstone review). The owner tasks O1-O7 come first for
 | [T5.8](tickets/T5.8.md) | Wrong-country measure by website, and a re-run | S | T1.8 | todo |
 | [T5.9](tickets/T5.9.md) | Faster answers: under 30 seconds on average | M | T1.8 | todo |
 | [T5.10](tickets/T5.10.md) | Harder retrieval evaluation set | M | T1.8 | todo |
-| [T5.4](tickets/T5.4.md) | Clear messages when the agent stops | S | T5.1 | todo |
+| [T5.4](tickets/T5.4.md) | Clear messages when the agent stops | S | T5.1 | in review |
 | [T5.3](tickets/T5.3.md) | Trip plan box from the tool results | L | none | todo |
 | [T5.5](tickets/T5.5.md) | Source credits for data from earlier turns | M | none | todo |
 | [T5.7](tickets/T5.7.md) | Hidden characters in model output and the knowledge base caption | M | T5.2 | done |
