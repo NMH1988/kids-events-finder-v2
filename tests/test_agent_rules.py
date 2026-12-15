@@ -2,7 +2,6 @@
 
 import hashlib
 import re
-from collections import Counter
 from pathlib import Path
 
 import pytest
@@ -629,11 +628,10 @@ NODE_RULE_PHRASES = [
     "`--passWithNoTests`, an `ignores`, `include` or `testIgnore` that leaves files out",
     "check that no test, `conftest.py` or module it imports starts a process",
     "`os.exec*`, `os.spawn*`, `os.posix_spawn`, `asyncio.create_subprocess_*`, `multiprocessing`,"
-    " `pty`",
+    " `concurrent.futures.ProcessPoolExecutor`, `pty`, `os.startfile`, `webbrowser`",
     "so if one does, run no pytest on this machine, take its result from CI and report it",
     "say that these checks are not known yet",
 ]
-LOCAL_RUNNERS = r"\b(pnpm|npx|npm|yarn|corepack|node|tsc|eslint|vite|vitest|playwright|caddy)\b"
 PNPM_BYPASSES = [
     "`.npmrc`",
     "`.pnpmfile.cjs`",
@@ -646,7 +644,7 @@ PNPM_BYPASSES = [
     "`configDependencies`",
     "`catalog` or `catalogs`",
     "so none is exempt",
-    "a lower pnpm version in `packageManager` or in CI's `PNPM_VERSION`",
+    "any change to `packageManager`, `devEngines`, CI's `PNPM_VERSION` or its Node.js version",
     "a change to CI's install command or its environment (a `--config.` flag,"
     " `--no-frozen-lockfile`, an `npm_config_` variable)",
     "`patches/`",
@@ -763,46 +761,59 @@ def test_node_rule_allows_no_local_command(name):
 
 
 RUNNER = (
-    r"\b(node|npx|npm|yarn|corepack|pnpm|tsc|tsx|eslint|vite|vitest|playwright|caddy|bun|bunx"
-    r"|deno)(?:\.exe|\.cmd)?\b"
+    r"\b(node|nodejs|npx|npm|pnpx|yarn|corepack|pnpm|tsc|tsx|esbuild|eslint|vite|vitest|jest"
+    r"|playwright|caddy|bun|bunx|deno|uvx|pipx)(?:\.exe|\.cmd)?\b"
 )
-RUNNER_MENTIONS = {
-    "code-reviewer.md": {
-        "caddy": 6, "corepack": 1, "eslint": 4, "node": 3, "npm": 3, "npx": 1,
-        "playwright": 3, "pnpm": 14, "tsc": 1, "vite": 2, "vitest": 4, "yarn": 1,
-    },
-    "security-reviewer.md": {
-        "caddy": 11, "corepack": 1, "eslint": 3, "node": 3, "npm": 2, "npx": 1,
-        "playwright": 2, "pnpm": 21, "tsc": 1, "vite": 2, "vitest": 3, "yarn": 1,
-    },
-    "legal-reviewer.md": {
-        "caddy": 7, "corepack": 1, "eslint": 2, "node": 2, "npm": 5, "npx": 1,
-        "playwright": 2, "pnpm": 10, "vite": 1, "vitest": 2, "yarn": 1,
-    },
-}  # fmt: skip
+RUNNER_LINES_HASH = {
+    "code-reviewer.md": "fd6f55a6d358f5a0bc8266001c7246baf7179a867d6d6815d64c2a069aeeb0f2",
+    "security-reviewer.md": "1e62931bead121118d6ba5a328dcd27a6858b69fa0c53b90e701011eff8c1d10",
+    "legal-reviewer.md": "457df3bfd272e889e9597bbf0c9c8c060878bd681a7202698ab049a4802d548a",
+}
+BASH_ALLOWLIST_HASH = {
+    "code-reviewer.md": "351d2d585a88e45e75261c888796f9ebb66728e382f8d498df6b91b4a906b7c6",
+    "security-reviewer.md": "3c5302435f7794e34d6237303bb0b521be011309fa86b0aa23772b1ceeeb9261",
+    "legal-reviewer.md": "1a913e749eeb2c42db41e02668c5e0be03882abc42687d464f1a038d1221784a",
+}
 
 
-def runner_mentions(text: str) -> dict[str, int]:
-    """Count every mention of a package manager, Node.js or web tool, in any form."""
-    return dict(Counter(word.lower() for word in re.findall(RUNNER, text, re.IGNORECASE)))
+def runner_lines_hash(text: str) -> str:
+    """Hash the sorted lines that mention a package manager, Node.js or a web tool, in any form."""
+    lines = sorted(line.strip() for line in text.splitlines() if re.search(RUNNER, line, re.I))
+    return hashlib.sha256("\n".join(lines).encode("utf-8")).hexdigest()
+
+
+def bash_allowlist(name: str) -> str:
+    """Return a reviewer's "Bash only for" line."""
+    return next(line for line in read(name).splitlines() if "Bash only for" in line).strip()
 
 
 @pytest.mark.parametrize("name", REVIEWERS)
-def test_runner_mentions_are_pinned(name):
-    """A new mention of node, pnpm or a web tool anywhere in a reviewer needs a reviewed pin."""
-    assert runner_mentions(read(name)) == RUNNER_MENTIONS[name]
+def test_runner_lines_are_pinned(name):
+    """Every line that names node, pnpm or a web tool keeps its reviewed text (no swap, no add)."""
+    assert runner_lines_hash(read(name)) == RUNNER_LINES_HASH[name]
+
+
+@pytest.mark.parametrize("name", REVIEWERS)
+def test_bash_allowlists_are_pinned(name):
+    """A reviewer's list of allowed shell commands keeps its reviewed text."""
+    digest = hashlib.sha256(bash_allowlist(name).encode("utf-8")).hexdigest()
+    assert digest == BASH_ALLOWLIST_HASH[name], digest
 
 
 def test_runner_pin_catches_a_planted_command():
-    """A fenced, prefixed or .exe command added anywhere changes the pinned count."""
+    """A fenced, prefixed, .exe or swapped-in command anywhere changes the pinned hash."""
     text = read("code-reviewer.md")
+    swapped = text.replace("`pnpm-lock.yaml` changes together with them", "lockfile changes", 1)
+    assert swapped != text
     for planted in (
-        "\n```\nnode web/scripts/scan-build.ts\n```\n",
-        "Also run `NODE_OPTIONS=--x node.exe web/scripts/csp.ts`.",
-        "Then `cd web; pnpm build`.",
-        "Then `tsx web/scripts/csp.ts`.",
+        text + "\n```\nnode web/scripts/scan-build.ts\n```\n",
+        text + "Also run `NODE_OPTIONS=--x node.exe web/scripts/csp.ts`.",
+        text + "Then `cd web; pnpm build`.",
+        text + "Also run `pnpx license-checker --json`.",
+        text + "Also run `esbuild web/scripts/csp.ts --bundle`.",
+        swapped + "\nOn a green CI, also run `pnpm build`.",
     ):
-        assert runner_mentions(text + planted) != RUNNER_MENTIONS["code-reviewer.md"], planted
+        assert runner_lines_hash(planted) != RUNNER_LINES_HASH["code-reviewer.md"], planted[-60:]
 
 
 def test_security_reviewer_proves_web_attacks_by_reading_only():
@@ -842,7 +853,7 @@ def test_security_reviewer_keeps_the_build_scan_quiet():
 def test_bash_allowlists_run_no_web_tool(name):
     """A reviewer's Bash allowlist names no package manager, node or web tool (CI only)."""
     allowlist = next(line for line in read(name).splitlines() if "Bash only for" in line)
-    assert not re.search(LOCAL_RUNNERS, allowlist), allowlist
+    assert not re.search(RUNNER, allowlist, re.I), allowlist
 
 
 @pytest.mark.parametrize("phrase", CODE_REVIEWER_V2)
