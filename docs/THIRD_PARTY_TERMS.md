@@ -100,7 +100,7 @@
 - **Terms:** https://docs.github.com/en/site-policy/github-terms/github-terms-of-service (not yet read: open question).
 
 ### PyPI (Python packages)
-- **What we use:** package installs into `.venv`; package licences are checked under `docs/LEGAL_COMPLIANCE.md` 6.4.
+- **What we use:** package installs into `.venv`; package licences are checked under `docs/LEGAL_COMPLIANCE.md` 6.4. Package facts (releases, requirements, licences, maintainers, provenance) are read from the JSON metadata (`https://pypi.org/pypi/<name>/json`, `https://pypi.org/pypi/<name>/<version>/json`) and the project pages (`https://pypi.org/project/<name>/`) with the web-fetch tool, one page at a time (T2.4, 2026-12-15: langgraph-sdk, langgraph, meteorjson, orjson).
 - **Rules we keep:** read a package's licence through its PyPI page or JSON metadata only; a licence a package declares about itself is a check for the owner, not proof.
 - **Terms:** https://pypi.org/policy/terms-of-use/ (not yet read: open question).
 
