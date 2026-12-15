@@ -77,7 +77,7 @@ LEGAL_SHELL_NETWORK = re.compile(
     r"\s+(?:-[a-z]*[ce]|--eval\b|/c\b|-command\b|-encodedcommand\b)"
     r"|(?<![a-z0-9_.-])node(?:\.exe)?(?:\s+-\S+)*?\s+(?:-[a-z]*[cep]|--eval\b|--print\b)"
     r"|(?<![a-z0-9_.-])(?:gh|git)_[a-z0-9_]+|(?<![a-z0-9_.-])(?:https?|all|no)_proxy\b"
-    r"|(?<![a-z0-9_.-])(?:home|xdg_config_home|userprofile)\s*="
+    r"|(?<![a-z0-9_./-])(?:home|xdg_config_home|userprofile)(?![a-z0-9_./-])"
     r"|" + _GIT + r"(?:push|pull|remote|clone|ls-remote|submodule|config|archive\s+--remote)\b"
     r"|" + _GIT + r"fetch\b(?!(?:\s+-q|\s+--quiet)*\s+origin\s+pull/\d+/head(?:\s+-q|\s+--quiet)*"
     r"(?:(?:\s+\d>|\s*>)&?\s*[a-z0-9/_.-]+){0,3}\s*(?:$|[;&|)\n]))"
@@ -612,8 +612,8 @@ def check_legal_shell(command: str, project: str) -> str | None:
         return refused  # only its licence listing may span lines
     if re.search(r"\\['\"]", raw):
         return refused  # an escaped quote changes which quotes pair up
-    if re.search(r"[$`]|\{[^}]*,", raw):
-        return refused  # a variable, $'...', a command substitution or {a,b} can spell any name
+    if re.search(r"[$`]|\{[^}]*(?:,|\.\.)", raw):
+        return refused  # a variable, $'...', a command substitution, {a,b} or {a..b} spell any name
     for spelling in (raw.replace("\\", "/"), raw.replace("\\", "")):
         unquoted = re.sub(
             r"[\"']", "", re.sub(r"'[^'\n]*'|\"[^\"\n]*\"", _blank_argument, spelling)
@@ -637,7 +637,7 @@ def _legal_network(judged: str, command: str, project: str) -> str | None:
     if LEGAL_SHELL_NETWORK.search(bare):
         return refused
     listing = _clean(command).strip() == licence_listing(project)
-    if ">" in re.sub(r"\d?>\s*/dev/null|\d>&\d", "", bare) and not listing:
+    if ">" in re.sub(r"\d?>\s*/dev/null(?![^\s;&|)])|\d>&\d", "", bare) and not listing:
         return refused  # it writes no files: a planted config file could redirect git
     for match in re.finditer(r"(?<![a-z0-9_.-])gh(?:\.exe)?\b[^;&|\n]*", bare):
         if not LEGAL_GH.match(match.group(0)) or LEGAL_GH_OFF_REPO.search(match.group(0)):

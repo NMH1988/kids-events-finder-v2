@@ -641,6 +641,13 @@ LEGAL_SHELL_REFUSED = [
     "XDG_CONFIG_HOME=/tmp/h git fetch origin pull/1/head",
     "printf '[http]' > /tmp/h/.gitconfig",
     "git show HEAD:README.md 2>/tmp/x",
+    "git show HEAD:README.md 2>/dev/nullx",
+    "git show HEAD:README.md >/dev/null/../x",
+    "{c..c}url https://x.example/",
+    "cu{r..r}l https://x.example/",
+    "{{c..c},}url https://x.example/",
+    "read HOME <<< /tmp/h; export HOME; git fetch origin pull/1/head",
+    "printf -v HOME /tmp/h; export HOME; git fetch origin pull/1/head",
     "export GIT$'_'CONFIG_COUNT=1; git fetch origin pull/1/head",
     'export GIT$"_"DIR=../o/.git; git fetch origin pull/1/head',
     "export GIT${U}_DIR=../o/.git; git fetch origin pull/1/head",
@@ -701,6 +708,8 @@ LEGAL_SHELL_ALLOWED = [
     "gh pr comment 11 --body-file - <<'LEGAL_EOF_0f0f0f0f'\n"
     + "| 1 | NOTE | 2.9 | A finding of the legal review. |\n" * 120
     + "LEGAL_EOF_0f0f0f0f",
+    "git log --oneline main...HEAD",
+    "git grep -n /home/ docs/",
     "gh pr comment 11 --body-file - <<'LEGAL_EOF_0f0f0f0f'\nSearched `^GIT_[A-Z]+$` and"
     " ${HOME}.\nLEGAL_EOF_0f0f0f0f",
 ]
@@ -919,6 +928,7 @@ TOO_LONG = "a command too long for the guard to judge"
 # Each crafted input with the verdicts it may get: (None, COMPLEX) where the probe loop's deadline
 # decides, so a fast wrong "allow" of a refused input still fails the test.
 SLOW_INPUTS = [
+    ("Bash", {"command": "echo credential " + "git --namespace git " * 790 + "x"}, None, (None,)),
     ("Bash", {"command": "git" + " --namespace -a" * 24 + " x credential"}, None, (None,)),
     ("Bash", {"command": "git" + " --namespace -a" * 24 + " x"}, "legal-reviewer", (None,)),
     ("Bash", {"command": "git" + " --git-dir" * 45 + " :credential"}, None, (None,)),
