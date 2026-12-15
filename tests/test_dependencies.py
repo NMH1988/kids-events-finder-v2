@@ -40,7 +40,11 @@ def repo_entries() -> list[Path]:
     """Return every file and folder of the repository in one walk, pruning envs, caches and data."""
     entries = []
     for folder, dirnames, filenames in ROOT.walk():
-        dirnames[:] = [name for name in dirnames if name not in SKIPPED_DIRS]
+        dirnames[:] = [
+            name
+            for name in dirnames
+            if name not in SKIPPED_DIRS and not (folder / name / "pyvenv.cfg").exists()
+        ]
         entries += [folder / name for name in dirnames + filenames]
     return entries
 
@@ -82,12 +86,14 @@ def test_no_meteorjson_distribution_or_declared_dependency():
 
 
 def test_meteorjson_is_never_loaded():
-    """Importing langgraph and our graph leaves no meteorjson module loaded."""
+    """Importing langgraph and our graph loads the orjson package and no meteorjson module."""
     for name in LANGGRAPH_MODULES:
         importlib.import_module(name)
     assert not [name for name in sys.modules if name.split(".")[0] == "meteorjson"]
     orjson = sys.modules.get("orjson")
-    assert orjson is None or "meteorjson" not in (orjson.__file__ or "").lower()
+    assert orjson is not None
+    assert "meteorjson" not in (orjson.__file__ or "").lower()
+    assert metadata.packages_distributions().get("orjson") == ["orjson"]
 
 
 def test_no_meteorjson_import_or_shim():
@@ -96,7 +102,7 @@ def test_no_meteorjson_import_or_shim():
     this_file = Path(__file__).resolve()
     for path in entries:
         if path.suffix == ".py" and path.is_file() and path.resolve() != this_file:
-            text = path.read_text(encoding="utf-8").lower()
+            text = path.read_text(encoding="utf-8", errors="replace").lower()
             assert "meteorjson" not in text, path.relative_to(ROOT)
     assert not [p for p in entries if p.name in SHIM_FILES or p.suffix == ".pth"]
     assert not [p for p in entries if p.name.lower().startswith("meteorjson")]
