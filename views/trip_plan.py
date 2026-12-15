@@ -231,7 +231,6 @@ def _render_tickets(tickets: dict) -> None:
                     for o in options
                 ],
                 hide_index=True,
-                use_container_width=True,
             )
         else:
             st.text("No day ticket in the app's fare table fits this trip.")
@@ -270,7 +269,6 @@ def _render_budget(budget: dict) -> None:
                     for i in items
                 ],
                 hide_index=True,
-                use_container_width=True,
             )
         # The labels are written by the model: plain text, never a badge or Markdown.
         labels = budget.get("unknown_items")
