@@ -339,7 +339,9 @@ Affiliate links are **off** in the Capstone version. Before they are switched on
   checked (`data/fares.json`).
 - **6.3 Licences and attribution** for every data source are recorded in the data source register
   below and shown on the About page; under an answer, the app itself (not the model) credits the
-  live sources it used. A new source is not used until its licence is checked and recorded,
+  live sources used so far in the conversation, also when the answer reuses an earlier turn's
+  results, with the links the licences ask for (OpenStreetMap's copyright page, Open-Meteo, and
+  CC BY 4.0 for Open-Meteo and GeoNames; T5.5). A new source is not used until its licence is checked and recorded,
   including whether commercial use is allowed.
 - **6.4 Licences of everything we use.** Only permissive licences (MIT, BSD, Apache-2.0, ISC,
   PSF, MPL-2.0 unmodified) for Python packages (runtime and dev), JavaScript libraries, fonts,
