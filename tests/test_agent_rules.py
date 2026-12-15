@@ -598,3 +598,149 @@ def test_reviewers_never_show_a_found_key_even_masked(name):
     assert (
         "only its `path:line`, never the value in any form" in text or name == "legal-reviewer.md"
     )
+
+
+# T6.2: the reviewers know the v2 stack (TypeScript, pnpm, Caddy) without a new tool or host.
+PINNED_TOOLS = {
+    "code-reviewer.md": "Read, Grep, Glob, Bash",
+    "legal-reviewer.md": "Read, Grep, Glob, Bash, WebFetch",
+    "security-reviewer.md": "Read, Grep, Glob, Bash",
+    "ui-designer.md": "Read, Grep, Glob",
+}
+# SHA-256 of the legal reviewer's network rule (GitHub plus its allowlist of hosts), folded.
+LEGAL_NETWORK_RULE_HASH = "e32fe02016317434f05dca7fe4bdc86b66500008c66f8c95ac23ab3b973a366e"
+NODE_RULE_MARKER = "**TypeScript and web checks (v2, T6.2).**"
+NODE_RULE_PHRASES = [
+    "Never run `pnpm`, `npx`, `npm`, `yarn` or `corepack`",
+    "never run `pnpm install` or any other command that downloads packages, contacts a package"
+    " registry or runs install or lifecycle scripts",
+    "you may run only `node` with a tool already installed in the checkout's `node_modules`",
+    "the code is the owner's own non-fork PR (`isCrossRepository` false and `author.login`"
+    " `NMH1988`",
+    "checked out at its `HEAD` with a clean tree",
+    "`web/node_modules` already exists in the checkout",
+    "the change touches no `package.json`, `pnpm-lock.yaml` or `pnpm-workspace.yaml`",
+    "the owner's word without such a PR is not enough here",
+    "Never run the generators",
+    "Caddy is not installed on the owner's computer (owner decision 2026-12-15)",
+    "read the PR's CI results (`gh pr checks <n>`)",
+    "say in the report which checks you ran and which you took from CI",
+]
+PACKAGE_MANAGERS = r"\b(pnpm|npx|npm|yarn|corepack)\b"
+CODE_REVIEWER_V2 = [
+    "routers in `routers/` only translate HTTP and call `services/`",
+    "`packages/meta/meta.json` is exported from the API's model",
+    "`packages/api-client/` is generated from the OpenAPI schema: neither is ever edited by hand",
+    'Strict mode in every `tsconfig.json` (`"strict": true`',
+    "A one-line comment on every exported function and component",
+    "Logic lives in `web/src/lib/` (or a script), not in components",
+    "**No raw HTML.**",
+    "**Nothing from another host** (`docs/LEGAL_COMPLIANCE.md` 3.4)",
+    "a name added to `onlyBuiltDependencies`",
+    "every new package or CI tool passes `scripts/check_licences.py`",
+    "`pnpm audit` is not run in CI by owner decision",
+    "Vitest for logic in `web/src/lib/`",
+]
+SECURITY_V2_SURFACES = [
+    "**CSP and headers.**",
+    "HSTS only in the production site block",
+    "The generated hash file (`.caddy/csp.caddy`",
+    "**Trusted Types.**",
+    "**Raw-HTML sinks.** `dangerouslySetInnerHTML`",
+    "**Markdown rendering of model output.**",
+    "**The SSE endpoints and the thread bridge.**",
+    "**Session cookies.** `__Host-kof_session`",
+    "**CSRF and Origin checks.**",
+    "**Request limits.**",
+    "**The build scan.** `web/scripts/scan-build.ts`",
+    "**The pnpm lockfile and install scripts.**",
+    "**The CI workflow's permissions.**",
+]
+LEGAL_REVIEWER_V2 = [
+    "`web/` is a surface of 3.4",
+    "Its controls are the Content Security Policy in the `Caddyfile` and `caddy/`",
+    "the build scan (`web/scripts/scan-build.ts` with `web/scan-allowlist.json`)",
+    "Read `data/licence_decisions.json`",
+    "The npm tree's licences come from CI's licence step",
+    "never run `pnpm licenses` or any other `pnpm` command",
+    "**Access logs (2.7, 2.10).**",
+    "uvicorn runs without its access log",
+    "Caddy logs no request URI",
+    "no query string such as `?age=3-5` lands in a log",
+]
+
+
+def node_rule(name: str) -> str:
+    """Return one reviewer's paragraph on TypeScript and web checks."""
+    checks = section(read(name), "## Run the checks")
+    start = checks.index(NODE_RULE_MARKER)
+    end = checks.find("\n\n", start)
+    return checks[start:] if end == -1 else checks[start:end]
+
+
+def legal_network_rule() -> str:
+    """Return the legal reviewer's network rule with its line breaks folded."""
+    text = read("legal-reviewer.md")
+    start = text.index("- **Network: GitHub plus an allowlist, one page at a time.**")
+    end = text.index("- **Values from the PR in commands.**", start)
+    return " ".join(text[start:end].split())
+
+
+@pytest.mark.parametrize("name", ALL_AGENTS)
+def test_agent_tools_are_unchanged(name):
+    """No agent gains a tool: each tools line equals its pinned value (T6.2)."""
+    assert front_matter_tools(read(name)) == PINNED_TOOLS[name]
+
+
+def test_legal_reviewer_hosts_are_unchanged():
+    """The legal reviewer's network rule, with its list of hosts, keeps its pinned text."""
+    digest = hashlib.sha256(legal_network_rule().encode("utf-8")).hexdigest()
+    assert digest == LEGAL_NETWORK_RULE_HASH, digest
+
+
+def test_node_rule_is_the_same_in_every_reviewer():
+    """The three reviewers share one rule on pnpm and node commands, word for word."""
+    rules = {name: node_rule(name) for name in REVIEWERS}
+    assert len(set(rules.values())) == 1, rules
+
+
+@pytest.mark.parametrize("phrase", NODE_RULE_PHRASES)
+@pytest.mark.parametrize("name", REVIEWERS)
+def test_node_rule_keeps_its_limits(name, phrase):
+    """Node runs only for the owner's own PR at HEAD; never pnpm install; CI otherwise."""
+    assert phrase in node_rule(name)
+
+
+@pytest.mark.parametrize("name", REVIEWERS)
+def test_node_rule_commands_use_no_package_manager(name):
+    """Every allowed command starts node directly, so nothing installs or asks a registry."""
+    commands = re.findall(r"`((?:cd web && )?node [^`]+)`", node_rule(name))
+    assert len(commands) == 6, commands
+    for command in commands:
+        assert not re.search(PACKAGE_MANAGERS, command), command
+
+
+@pytest.mark.parametrize("name", REVIEWERS)
+def test_bash_allowlists_name_node_but_no_package_manager(name):
+    """A reviewer's Bash allowlist points to the node rule and lists no package manager."""
+    allowlist = next(line for line in read(name).splitlines() if "Bash only for" in line)
+    assert "`node`" in allowlist
+    assert not re.search(PACKAGE_MANAGERS, allowlist)
+
+
+@pytest.mark.parametrize("phrase", CODE_REVIEWER_V2)
+def test_code_reviewer_knows_the_v2_layout_and_conventions(phrase):
+    """code-reviewer checks the v2 layout, the TypeScript rules and the web checks (T6.2)."""
+    assert phrase in section(read("code-reviewer.md"), "### 5. The v2 parts")
+
+
+@pytest.mark.parametrize("phrase", SECURITY_V2_SURFACES)
+def test_security_reviewer_covers_the_v2_attack_surfaces(phrase):
+    """security-reviewer audits every new surface of the v2 web layer (T6.2)."""
+    assert phrase in section(read("security-reviewer.md"), "10. **The v2 web layer (T6.2).**")
+
+
+@pytest.mark.parametrize("phrase", LEGAL_REVIEWER_V2)
+def test_legal_reviewer_knows_the_v2_surfaces(phrase):
+    """legal-reviewer checks 3.4's new controls, the npm licences and the access logs (T6.2)."""
+    assert phrase in section(read("legal-reviewer.md"), "11. **The v2 parts (T6.2).**")
