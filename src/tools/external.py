@@ -21,6 +21,10 @@ ATTRIBUTION_TICKETMASTER = "Event data from Ticketmaster Discovery API"
 ATTRIBUTION_WEATHER = "Weather data by Open-Meteo.com (CC BY 4.0)"
 ATTRIBUTION_GEOCODING = "Town lookup by Open-Meteo.com geocoding, GeoNames data (CC BY 4.0)"
 TRANSITOUS_SOURCES_URL = "https://transitous.org/sources/"
+# Where the credits under an answer link to, as the licences ask (docs/THIRD_PARTY_TERMS.md, T5.5).
+OSM_COPYRIGHT_URL = "https://www.openstreetmap.org/copyright"
+OPEN_METEO_URL = "https://open-meteo.com/"
+CC_BY_4_URL = "https://creativecommons.org/licenses/by/4.0/"
 ATTRIBUTION_TRANSITOUS = (
     "Journeys by Transitous (https://transitous.org/sources/); timetables by DELFI e.V. and "
     "others; street data © OpenStreetMap contributors"
