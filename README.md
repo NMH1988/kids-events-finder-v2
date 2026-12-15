@@ -1,5 +1,14 @@
 # 🎈 Kids Outing Finder
 
+> **v2 (2026-12-15):** this repository continues the finished Capstone project
+> (https://github.com/NMH1988/kids-events-finder, which stays as submitted) with its full history.
+> It rebuilds the interface as a TypeScript front end on a FastAPI back end:
+> [docs/TARGET_ARCHITECTURE.md](docs/TARGET_ARCHITECTURE.md) and
+> [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md), decisions accepted by the owner on 2026-12-15;
+> the work is Epic 6 in [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md). Until slice 0
+> (T6.1) is done, everything below describes the Streamlit app, which keeps running until the
+> switch.
+
 [![CI](https://github.com/NMH1988/kids-events-finder/actions/workflows/ci.yml/badge.svg)](https://github.com/NMH1988/kids-events-finder/actions/workflows/ci.yml)
 
 > **Showcase:** _add the link from showcase.turingcollege.com here before booking the review_
