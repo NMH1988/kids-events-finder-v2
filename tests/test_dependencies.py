@@ -3,7 +3,9 @@
 import importlib
 import re
 import sys
+import tokenize
 import tomllib
+import unicodedata
 from importlib import metadata
 from pathlib import Path
 
@@ -49,11 +51,27 @@ def repo_entries() -> list[Path]:
     return entries
 
 
+def source_text(path: Path) -> str:
+    """Return a Python file's text as Python decodes it (coding cookie, NFKC), in lower case."""
+    try:
+        with tokenize.open(path) as handle:
+            text = handle.read()
+    except SyntaxError, UnicodeDecodeError, LookupError:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    return unicodedata.normalize("NFKC", text).lower()
+
+
 def declared_requirements() -> list[str]:
-    """Return every requirement in pyproject.toml, optional groups included."""
-    project = tomllib.loads(PYPROJECT.read_text(encoding="utf-8"))["project"]
-    optional = project.get("optional-dependencies", {}).values()
-    return list(project["dependencies"]) + [req for group in optional for req in group]
+    """Return every requirement in pyproject.toml: project, optional, dependency groups, build."""
+    toml = tomllib.loads(PYPROJECT.read_text(encoding="utf-8"))
+    project = toml["project"]
+    groups = [
+        *project.get("optional-dependencies", {}).values(),
+        *toml.get("dependency-groups", {}).values(),
+        toml.get("build-system", {}).get("requires", []),
+    ]
+    named = [req for group in groups for req in group if isinstance(req, str)]
+    return list(project["dependencies"]) + named
 
 
 def test_langgraph_sdk_is_pinned_to_the_orjson_release():
@@ -102,7 +120,6 @@ def test_no_meteorjson_import_or_shim():
     this_file = Path(__file__).resolve()
     for path in entries:
         if path.suffix == ".py" and path.is_file() and path.resolve() != this_file:
-            text = path.read_text(encoding="utf-8", errors="replace").lower()
-            assert "meteorjson" not in text, path.relative_to(ROOT)
+            assert "meteorjson" not in source_text(path), path.relative_to(ROOT)
     assert not [p for p in entries if p.name in SHIM_FILES or p.suffix == ".pth"]
     assert not [p for p in entries if p.name.lower().startswith("meteorjson")]
