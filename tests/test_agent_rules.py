@@ -611,47 +611,25 @@ PINNED_TOOLS = {
 LEGAL_NETWORK_RULE_HASH = "e32fe02016317434f05dca7fe4bdc86b66500008c66f8c95ac23ab3b973a366e"
 NODE_RULE_MARKER = "**TypeScript and web checks (v2, T6.2).**"
 NODE_RULE_PHRASES = [
-    "Never run `pnpm`, `npx`, `npm`, `yarn` or `corepack`",
+    "ESLint, the type check, the build, the build scan, Vitest, the licence check, `caddy validate`"
+    " and Playwright",
+    "Never run any of them on this machine",
+    "never run `pnpm`, `npx`, `npm`, `yarn`, `corepack` or `node`",
     "never run `pnpm install` or any other command that downloads packages, contacts a package"
     " registry or runs install or lifecycle scripts",
-    "you may run only `node` with a tool already installed in the checkout's `node_modules`",
-    "the code is the owner's own non-fork PR (`isCrossRepository` false and `author.login`"
-    " `NMH1988`",
-    "checked out at its `HEAD` with a clean tree",
-    "`web/node_modules` already exists in the checkout and is not part of the PR",
-    "`git ls-tree -r --name-only HEAD web/node_modules packages/api-client/node_modules` prints"
-    " nothing",
-    "the PR touches no `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `.npmrc` or"
-    " `.pnpmfile.cjs` (its file list from `gh pr view <n> --json files`)",
-    "no Vite config in the checkout sets `envPrefix`, `envDir` or a `define` that reads"
-    " `process.env`",
-    "the owner's word without such a PR is not enough here",
-    "with the keys emptied as for pytest",
-    "only after a build that exited 0",
-    "only when `web/vitest.config.ts` has a `setupFiles` entry whose file makes `fetch`,"
-    " `net.connect` and `tls.connect` throw",
-    "the build regenerates the tracked `web/src/routeTree.gen.ts`",
-    "report it as a finding (a stale generated file), leave it as it is and tell the caller",
-    "Never run the generators",
-    "Playwright, Caddy or `caddy validate`",
-    "Caddy is not installed on the owner's computer (owner decision 2026-12-15)",
-    "read the PR's CI results (`gh pr checks <n>`)",
-    "say in the report which checks you ran and which you took from CI",
+    "a build or test run executes the PR's own config",
+    "reads `.env` files and can reach the network",
+    "(owner decision 2026-12-15)",
+    "Read the PR's CI results instead (`gh pr checks <n>`)",
+    "say in the report which steps passed, failed or have not run yet",
+    "say that these checks are not known yet",
 ]
-PACKAGE_MANAGERS = r"\b(pnpm|npx|npm|yarn|corepack)\b"
-NO_KEYS = "OPENROUTER_API_KEY= TICKETMASTER_API_KEY= "
-NODE_COMMANDS = [
-    f"{NO_KEYS}node web/node_modules/typescript/bin/tsc --noEmit -p web",
-    f"{NO_KEYS}node packages/api-client/node_modules/typescript/bin/tsc --noEmit -p"
-    " packages/api-client",
-    f"cd web && {NO_KEYS}node node_modules/eslint/bin/eslint.js --config eslint.config.js .",
-    f"cd web && {NO_KEYS}node node_modules/vite/bin/vite.js build",
-    f"{NO_KEYS}node web/scripts/scan-build.ts",
-    f"cd web && {NO_KEYS}node node_modules/vitest/vitest.mjs run",
-]
+LOCAL_RUNNERS = r"\b(pnpm|npx|npm|yarn|corepack|node|tsc|eslint|vite|vitest|playwright|caddy)\b"
 PNPM_BYPASSES = [
     "`.npmrc`",
     "`.pnpmfile.cjs`",
+    "a `pnpm` field in any `package.json`",
+    "a workspace package's own `preinstall`, `install`, `postinstall` or `prepare` script",
     "`patches/`",
     "`dangerouslyAllowAllBuilds`",
     "`onlyBuiltDependenciesFile`",
@@ -670,8 +648,9 @@ CODE_REVIEWER_V2 = [
     "`packages/api-client/` is generated from the OpenAPI schema: neither is ever edited by hand",
     'Strict mode in every `tsconfig.json` (`"strict": true`',
     "`// @ts-nocheck` or a file-wide `/* eslint-disable */` only in generated files",
-    "**Build settings.** A Vite config that sets `envPrefix`, `envDir` or a `define` that reads"
-    " `process.env`, or a committed `web/.env*` file, is a **Must fix**",
+    "**Build settings.** A Vite config that sets `envPrefix` or `envDir`, calls `loadEnv` or has a"
+    " `define` that reads `process.env`, or a committed `web/.env*` file, is a **Must fix**",
+    "a setting that only tightens or changes nothing that runs (such as `savePrefix`) is fine",
     "with a `setupFiles` entry in its config that makes `fetch`, `net.connect` and `tls.connect`"
     " throw",
     SCAN_REPORTS_NO_MATCH + " **Must fix** (owner's rule 2)",
@@ -750,17 +729,17 @@ def test_node_rule_is_the_same_in_every_reviewer():
 @pytest.mark.parametrize("phrase", NODE_RULE_PHRASES)
 @pytest.mark.parametrize("name", REVIEWERS)
 def test_node_rule_keeps_its_limits(name, phrase):
-    """Node runs only for the owner's own PR at HEAD; never pnpm install; CI otherwise."""
+    """No package manager and no node on this machine; the web checks come from CI."""
     assert phrase in node_rule(name)
 
 
 @pytest.mark.parametrize("name", REVIEWERS)
-def test_node_rule_allows_exactly_six_commands(name):
-    """The allowed commands are exactly these six, each starting node with the keys emptied."""
-    commands = re.findall(r"`((?:cd web && )?OPENROUTER_API_KEY=[^`]*)`", node_rule(name))
-    assert commands == NODE_COMMANDS
-    for command in commands:
-        assert not re.search(PACKAGE_MANAGERS, command), command
+def test_node_rule_allows_no_local_command(name):
+    """The rule names no command to run: no path into node_modules and no chained shell call."""
+    rule = node_rule(name)
+    assert "node_modules/" not in rule
+    assert "&&" not in rule
+    assert "you may run" not in rule.lower()
 
 
 @pytest.mark.parametrize("name", ["code-reviewer.md", "security-reviewer.md"])
@@ -777,20 +756,20 @@ def test_reviewers_name_every_way_around_the_install_script_allowlist(name, sett
 
 
 def test_security_reviewer_keeps_the_build_scan_quiet():
-    """The build scan never prints the text it matched, so it cannot spread a key."""
+    """The build scan never prints the text it matched, and no environment value is built in."""
     part = section(read("security-reviewer.md"), "10. **The v2 web layer (T6.2).**")
     assert (
         "The scan reports only the file, the kind and, for a URL, its origin; for a key only the"
         " pattern's name: a finding line that shows matched text is a finding (owner's rule 2)"
     ) in part
+    assert "calls `loadEnv` or puts `process.env` into `define`" in part
 
 
 @pytest.mark.parametrize("name", REVIEWERS)
-def test_bash_allowlists_name_node_but_no_package_manager(name):
-    """A reviewer's Bash allowlist points to the node rule and lists no package manager."""
+def test_bash_allowlists_run_no_web_tool(name):
+    """A reviewer's Bash allowlist names no package manager, node or web tool (CI only)."""
     allowlist = next(line for line in read(name).splitlines() if "Bash only for" in line)
-    assert "`node`" in allowlist
-    assert not re.search(PACKAGE_MANAGERS, allowlist)
+    assert not re.search(LOCAL_RUNNERS, allowlist), allowlist
 
 
 @pytest.mark.parametrize("phrase", CODE_REVIEWER_V2)
