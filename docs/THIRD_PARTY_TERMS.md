@@ -102,11 +102,12 @@
 ### GitHub (repository, issues, pull requests, Actions)
 - **What we use:** the public repositories https://github.com/NMH1988/kids-events-finder-v2 (since 2026-12-15, where the work continues) and https://github.com/NMH1988/kids-events-finder (the Capstone, as submitted), issues and PRs (the review reports are public comments), GitHub Actions for CI (`pull_request` with `contents: read`, no secrets). Host: `github.com` (also the contact in our User-Agent).
 - **Rules we keep:** no keys, personal data or local paths in anything pushed or posted (owner's rule 2, `CLAUDE.md`); review reports describe an open High or Critical finding without its payload.
+- **Dependabot alerts (T2.6):** the v2 repository's alerts are read through `gh api repos/<owner>/<repo>/dependabot/alerts` (advisory ids, ranges, summaries) and dismissed through the same endpoint (`PATCH .../alerts/<n>`), only with the owner's go-ahead, with a comment of at most 280 characters and no attack details; public files copy only an alert's state, reason and comment, never the dismisser's account data.
 - **Terms:** https://docs.github.com/en/site-policy/github-terms/github-terms-of-service (not yet read: open question).
 
 ### PyPI (Python packages)
 - **What we use:** package installs into `.venv`; package licences are checked under `docs/LEGAL_COMPLIANCE.md` 6.4.
-- **Rules we keep:** read a package's licence through its PyPI page or JSON metadata only; a licence a package declares about itself is a check for the owner, not proof.
+- **Rules we keep:** read a package's licence through its PyPI page or JSON metadata only; a licence a package declares about itself is a check for the owner, not proof. Release versions, upload dates and the advisory ids PyPI lists for a release are read from the same JSON metadata (T2.6: whether a fixed chromadb exists).
 - **Terms:** https://pypi.org/policy/terms-of-use/ (not yet read: open question).
 
 ### bahn.de (ticket prices)

@@ -76,6 +76,7 @@ Deadline: **2026-12-16** (Capstone review). The owner tasks O1-O7 come first for
 | [T5.19](tickets/T5.19.md) | An edited step keeps its token usage | S | T5.18 | todo |
 | [T2.2](tickets/T2.2.md) | Licence decision for numpy, pillow and regex | M | none | todo |
 | [T2.3](tickets/T2.3.md) | Licences of the bundled parts in every installed wheel | L | T2.2 | todo |
+| [T2.6](tickets/T2.6.md) | Chroma stays embedded: the four chromadb server advisories, proven unused | S | none | in progress |
 | [T5.12](tickets/T5.12.md) | UI design from the mockups into the Epic 5 tickets | S | T1.10 | done |
 | [T5.15](tickets/T5.15.md) | Light and dark colour theme with tested contrast | S | T5.12, T5.2 | todo |
 | [T5.16](tickets/T5.16.md) | Approval panel design from the mockups | M | T5.2, T5.12 | todo |
@@ -113,6 +114,7 @@ Bringing the app in line with `docs/LEGAL_COMPLIANCE.md` for the Capstone demo w
 - [T2.1 Legal hardening group 1: privacy check, AI disclosure, money from code (L)](tickets/T2.1.md)
 - [T2.2 Licence decision for numpy, pillow and regex (M)](tickets/T2.2.md)
 - [T2.3 Licences of the bundled parts in every installed wheel (L)](tickets/T2.3.md)
+- [T2.6 Chroma stays embedded: the four chromadb server advisories, proven unused (S)](tickets/T2.6.md)
 
 ## Epic 3: Before a public deployment
 
