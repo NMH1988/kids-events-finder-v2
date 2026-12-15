@@ -519,7 +519,7 @@ def test_claude_md_runs_security_review_on_agent_changes():
 # (CLAUDE.md: run on every change to .claude/agents/) sees the change and reviews it.
 PINNED_RULE_HASHES = {
     "ui-designer.md (whole file)": (
-        "589849c9cbb2bcdabce6ad716410e2540681b92882999b12cd7a3b16eeb4c96f"
+        "c49a419ed77dcd359771630c902e1c3adb0ad09e3aad037240396162a87affcf"
     ),
     "rulebook 3.4": "cbddc0505887332eb9c8f7c9a49cf7572fc8de8126a321b104b6e4f311b8562d",
     "rulebook 6.4 fonts": "c82cf8668095529bd518e8bdd3ab47d9eb51117918052f15b5a57ae7935dae08",

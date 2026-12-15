@@ -2,6 +2,7 @@
 
 import importlib.util
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -371,6 +372,49 @@ def test_other_callers_are_not_limited_by_the_legal_allowlist(agent):
 def test_unknown_tools_pass():
     """Tools the matcher does not name are left to Claude Code's own rules."""
     assert verdict("TodoWrite", {"todos": []}, POSIX) is None
+
+
+# ---- the agents' tool sets ------------------------------------------------------------------
+
+AGENTS = sorted((ROOT / ".claude" / "agents").glob("*.md"))
+TOOLS_LINE = r"tools: [A-Za-z]+(, [A-Za-z]+)*"
+
+
+def front_matter_lines(text: str) -> list[str]:
+    """Return the lines between an agent file's opening and closing "---"."""
+    lines = text.splitlines()
+    assert lines[0] == "---", "an agent file starts with its front matter"
+    return lines[1 : lines.index("---", 1)]
+
+
+@pytest.mark.parametrize("path", AGENTS, ids=lambda path: path.name)
+def test_every_agent_has_one_plain_tools_line(path):
+    """A tools line is one plain list of names: no folded line, escape code or YAML list."""
+    lines = front_matter_lines(path.read_text(encoding="utf-8"))
+    tools = [i for i, line in enumerate(lines) if line.startswith("tools")]
+    assert len(tools) == 1
+    assert re.fullmatch(TOOLS_LINE, lines[tools[0]])
+    after = lines[tools[0] + 1 : tools[0] + 2]
+    assert not after or not after[0][:1].isspace(), "a continued line would add hidden tools"
+
+
+@pytest.mark.parametrize(
+    "front",
+    [
+        "tools: Read, Grep, Glob, Bash\n  , Edit",
+        'tools: "Read, Grep, Glob, Ba\\x73h"',
+        "tools: Read, Grep,\n  Glob, Edit",
+        "tools:\n  - Read\n  - Edit",
+        "tools: [Read, Edit]",
+    ],
+)
+def test_the_tools_check_catches_hidden_tools(front):
+    """The check above fails on each way R6 (T1.10) found to widen a tools line."""
+    lines = front_matter_lines(f"---\nname: x\n{front}\n---\nbody")
+    index = next(i for i, line in enumerate(lines) if line.startswith("tools"))
+    after = lines[index + 1 : index + 2]
+    plain = re.fullmatch(TOOLS_LINE, lines[index]) is not None
+    assert not plain or (after and after[0][:1].isspace())
 
 
 # ---- the hook as a process ------------------------------------------------------------------
