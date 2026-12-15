@@ -55,7 +55,7 @@ Deadline: **2026-12-16** (Capstone review). The owner tasks O1-O7 come first for
 | [T1.4](tickets/T1.4.md) | Docs: ticket files, plan index and progress log | M | none | done |
 | [T1.5](tickets/T1.5.md) | Owner review O1-O3: knowledge base, fares, prompt and evaluation questions | M | O1 | done |
 | [T1.6](tickets/T1.6.md) | QRSPI workflow skill and stronger code and legal reviewers | S | none | done |
-| [T1.7](tickets/T1.7.md) | Enforce the reviewers' never-open and allowlist rules with deny rules and hooks | S | T1.6 | todo |
+| [T1.7](tickets/T1.7.md) | Enforce the reviewers' never-open and allowlist rules with deny rules and hooks | S | T1.6 | in progress |
 | [T1.8](tickets/T1.8.md) | Owner task O4: run the evaluations and fill docs/EVALUATION.md | S | T1.5 | done |
 | [T1.9](tickets/T1.9.md) | Third-party terms file and the owner's rules on outside services and keys | S | none | done |
 | [T1.10](tickets/T1.10.md) | ui-designer agent: research and propose a legally safe UI design | S | none | done |

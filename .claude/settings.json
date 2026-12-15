@@ -1,0 +1,36 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(//**/.streamlit/secrets.toml)",
+      "Edit(//**/.streamlit/secrets.toml)",
+      "Read(//**/.env)",
+      "Edit(//**/.env)",
+      "Read(~/.streamlit/**)",
+      "Edit(~/.streamlit/**)",
+      "Read(//**/data/feedback/**)",
+      "Edit(//**/data/feedback/**)",
+      "Read(//**/data/eval_runs/**)",
+      "Edit(//**/data/eval_runs/**)",
+      "Read(//**/data/memory/**)",
+      "Edit(//**/data/memory/**)",
+      "Read(//**/chroma/**)",
+      "Edit(//**/chroma/**)"
+    ],
+    "disableBypassPermissionsMode": "disable"
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Read|Edit|Write|NotebookEdit|Grep|Glob|Bash|PowerShell|WebFetch",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python -I \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard.py\"",
+            "timeout": 10,
+            "onFailure": "block"
+          }
+        ]
+      }
+    ]
+  }
+}

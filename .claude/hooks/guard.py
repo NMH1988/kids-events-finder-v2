@@ -1,0 +1,267 @@
+"""PreToolUse hook: refuse never-open paths, key dumps, PR checkouts and off-list fetches (T1.7).
+
+Claude Code runs this file with `python -I` before every Read, Edit, Write, NotebookEdit, Grep,
+Glob, Bash, PowerShell and WebFetch call in this repository, for the main session and for every
+agent. It reads the call as JSON on stdin and exits 2 to refuse it (the reason on stderr) or 0
+to let it run. Standard library only. The deny rules in `.claude/settings.json` are the block;
+this hook adds what they cannot say (sibling checkouts, searches, shell commands, URLs).
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import posixpath
+import re
+import sys
+from pathlib import Path
+from urllib.parse import urlsplit
+
+REFUSED = 2
+ALLOWED = 0
+
+FILE_TOOLS = {"Read": "file_path", "Edit": "file_path", "Write": "file_path"}
+NOTEBOOK_TOOLS = {"NotebookEdit": "notebook_path"}
+SEARCH_TOOLS = {"Grep", "Glob"}
+SHELL_TOOLS = {"Bash", "PowerShell"}
+STORED_DATA = ("feedback", "eval_runs", "memory")
+
+# The legal reviewer's allowlist (`.claude/agents/legal-reviewer.md`, "Network"), exact hosts.
+LEGAL_REVIEWER = "legal-reviewer"
+LEGAL_HOSTS = frozenset(
+    {
+        "eur-lex.europa.eu",
+        "edpb.europa.eu",
+        "www.gesetze-im-internet.de",
+        "creativecommons.org",
+        "opendatacommons.org",
+        "www.openstreetmap.org",
+        "open-meteo.com",
+        "developer.ticketmaster.com",
+        "transitous.org",
+        "openrouter.ai",
+        "pypi.org",
+    }
+)
+EUR_LEX_PATH = re.compile(r"/legal-content/(EN|DE)/TXT/")
+EUR_LEX_QUERY = re.compile(r"uri=CELEX:[0-9A-Z()]+")
+PYPI_PATH = re.compile(r"/pypi/[A-Za-z0-9._-]+/json")
+
+# Names of never-open paths inside a shell command, a Grep glob or a Glob pattern.
+_EDGE = r"(?<![a-z0-9_.-])"
+NAMED_PATHS = [
+    (re.compile(r"secrets\.toml"), ".streamlit/secrets.toml"),
+    (
+        re.compile(_EDGE + r"\.streamlit(?![a-z0-9_.-])(?!/config\.toml(?![a-z0-9_.-]))"),
+        "the .streamlit folder",
+    ),
+    (re.compile(_EDGE + r"\.env(?![a-z0-9_-])"), ".env"),
+    (re.compile(_EDGE + r"data/(feedback|eval_runs|memory)(?![a-z0-9_-])"), "stored data"),
+    (re.compile(_EDGE + r"chroma(?:/|(?=\s*(?:$|[;&|)<>])))"), "chroma/"),
+]
+GLOB_EXTRA = [(re.compile(_EDGE + r"chroma(?![a-z0-9_-])"), "chroma/")]
+PARENT = re.compile(r"(^|/)\.\.(/|$)")
+_START = r"(?:^|[;&|(`\n]|\$\()\s*"
+_END = r"\s*(?:$|[;&|)>`\n])"
+KEY_DUMPS = [
+    (re.compile(_START + r"(?:env|set)" + _END), "printing the environment"),
+    (re.compile(_START + r"printenv\b"), "printing the environment"),
+    (
+        re.compile(
+            r"\b(?:get-childitem|gci|dir|ls|get-item|gi|get-itemproperty|gp|get-content|gc|cat"
+            r"|type)\s+(?:-(?:literal)?path\s+)?['\"]?env:"
+        ),
+        "printing the environment",
+    ),
+    (re.compile(r"getenvironmentvariables"), "printing the environment"),
+    (
+        re.compile(
+            r"(?:\$env:|\$\{?|getenvironmentvariable\(\s*['\"])[a-z0-9_]*(?:key|token|secret|password)"
+        ),
+        "reading a key from the environment",
+    ),
+    (re.compile(r"\bgh\s+auth\s+token\b"), "printing a token"),
+    (re.compile(r"--show-token\b|\bgh\s+auth\s+status\b[^;&|\n]*\s-t\b"), "printing a token"),
+    (re.compile(r"\bgit\s+credential\b"), "printing a token"),
+]
+PR_CHECKOUTS = [
+    (re.compile(r"\bgh\s+(?:pr\s+checkout|co)\b"), "checking out a PR"),
+    (
+        re.compile(
+            r"\bgit\b[^;&|\n]*\b(?:checkout|switch|worktree\s+add)\b[^;&|\n]*(?:fetch_head|\bpull/)"
+        ),
+        "checking out a PR",
+    ),
+]
+
+
+def _is_absolute(text: str) -> bool:
+    """Tell whether a slash-separated path is absolute (POSIX root or a drive letter)."""
+    return text.startswith("/") or re.match(r"[A-Za-z]:(/|$)", text) is not None
+
+
+def canonical(raw: str, cwd: str, home: str) -> list[str]:
+    """Return a path's lower-case components, made absolute against cwd and resolved."""
+    text = raw.strip()
+    if text == "~" or text.startswith(("~/", "~\\")):
+        text = home + text[1:]
+    text = text.replace("\\", "/")
+    for prefix in ("//?/", "//./"):
+        if text.startswith(prefix):
+            text = text[len(prefix) :]
+    if not _is_absolute(text):
+        text = cwd.replace("\\", "/").rstrip("/") + "/" + text
+    if os.path.isabs(text):
+        try:
+            text = os.path.realpath(text).replace("\\", "/")
+        except OSError, ValueError:
+            pass
+        for prefix in ("//?/", "//./"):
+            if text.startswith(prefix):
+                text = text[len(prefix) :]
+    text = posixpath.normpath(text)
+    parts = []
+    for part in text.split("/"):
+        if not part:
+            continue
+        if not (not parts and re.fullmatch(r"[A-Za-z]:", part)):
+            part = part.split(":")[0]  # an NTFS stream name ("secrets.toml::$DATA")
+        part = part.rstrip(" .") or part  # Windows drops trailing dots and spaces
+        parts.append(part.lower())
+    return parts
+
+
+def never_open(parts: list[str], home_parts: list[str]) -> str | None:
+    """Name the never-open path a resolved path is or lies in, or None."""
+    for i, part in enumerate(parts):
+        following = parts[i + 1] if i + 1 < len(parts) else None
+        if part == ".streamlit" and following == "secrets.toml":
+            return ".streamlit/secrets.toml"
+        if part == ".env":
+            return ".env"
+        if part == "chroma":
+            return "chroma/"
+        if part == "data" and following in STORED_DATA:
+            return f"data/{following}/"
+    home_streamlit = [*home_parts, ".streamlit"]
+    if parts[: len(home_streamlit)] == home_streamlit:
+        return "~/.streamlit/"
+    return None
+
+
+def _named(text: str, rules: list[tuple[re.Pattern[str], str]]) -> str | None:
+    """Return the label of the first rule whose pattern occurs in the text, or None."""
+    for pattern, label in rules:
+        if pattern.search(text):
+            return label
+    return None
+
+
+def _fold(text: str) -> str:
+    """Lower-case a command or pattern and turn backslashes into slashes."""
+    return text.lower().replace("\\", "/")
+
+
+def check_file(raw: str, cwd: str, home: str) -> str | None:
+    """Refuse a file tool on a never-open path."""
+    hit = never_open(canonical(raw, cwd, home), canonical(home, cwd, home))
+    return f"never-open path ({hit})" if hit else None
+
+
+def check_search(tool_input: dict, tool: str, cwd: str, home: str, project: str) -> str | None:
+    """Refuse a Grep or Glob that reaches a never-open path or leaves the project folder."""
+    parts = canonical(str(tool_input.get("path") or cwd), cwd, home)
+    hit = never_open(parts, canonical(home, cwd, home))
+    if hit:
+        return f"never-open path ({hit})"
+    if ".streamlit" in parts and parts[-2:] != [".streamlit", "config.toml"]:
+        return "never-open path (the .streamlit folder)"
+    project_parts = canonical(project, cwd, home)
+    if parts[: len(project_parts)] != project_parts:
+        return "a search outside the project folder"
+    pattern = tool_input.get("glob" if tool == "Grep" else "pattern") or ""
+    folded = _fold(str(pattern))
+    label = _named(folded, NAMED_PATHS) or _named(folded, GLOB_EXTRA)
+    if label:
+        return f"never-open path ({label})"
+    if PARENT.search(folded):
+        return "a search outside the project folder"
+    if _is_absolute(folded):
+        prefix = re.split(r"[*?\[{]", folded, maxsplit=1)[0]
+        absolute = canonical(prefix, cwd, home)
+        if absolute[: len(project_parts)] != project_parts:
+            return "a search outside the project folder"
+    return None
+
+
+def check_shell(command: str) -> str | None:
+    """Refuse a shell command that names a never-open path, dumps keys or checks out a PR."""
+    folded = _fold(command)
+    label = _named(folded, NAMED_PATHS)
+    if label:
+        return f"never-open path ({label})"
+    return _named(folded, KEY_DUMPS) or _named(folded, PR_CHECKOUTS)
+
+
+def check_legal_fetch(url: str) -> str | None:
+    """Refuse a legal-reviewer WebFetch that is not a plain https page on its allowlist."""
+    if not url or any(c.isspace() or ord(c) < 32 for c in url):
+        return "a URL off the legal reviewer's allowlist"
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return "a URL off the legal reviewer's allowlist"
+    if parts.scheme != "https" or parts.netloc not in LEGAL_HOSTS or parts.fragment or "#" in url:
+        return "a URL off the legal reviewer's allowlist"
+    if parts.netloc == "pypi.org" and not PYPI_PATH.fullmatch(parts.path):
+        return "a URL off the legal reviewer's allowlist"
+    if parts.query or "?" in url:
+        celex = (
+            parts.netloc == "eur-lex.europa.eu"
+            and EUR_LEX_PATH.fullmatch(parts.path)
+            and EUR_LEX_QUERY.fullmatch(parts.query)
+        )
+        if not celex:
+            return "a URL off the legal reviewer's allowlist"
+    return None
+
+
+def check(event: dict, project: str, home: str) -> str | None:
+    """Return why a PreToolUse call is refused, or None to let it run."""
+    tool = event.get("tool_name") or ""
+    tool_input = event.get("tool_input") or {}
+    cwd = str(event.get("cwd") or project)
+    if not isinstance(tool_input, dict):
+        return "a call this hook cannot read"
+    if tool in FILE_TOOLS or tool in NOTEBOOK_TOOLS:
+        field = FILE_TOOLS.get(tool) or NOTEBOOK_TOOLS[tool]
+        return check_file(str(tool_input.get(field) or ""), cwd, home)
+    if tool in SEARCH_TOOLS:
+        return check_search(tool_input, tool, cwd, home, project)
+    if tool in SHELL_TOOLS:
+        return check_shell(str(tool_input.get("command") or ""))
+    if tool == "WebFetch" and event.get("agent_type") == LEGAL_REVIEWER:
+        return check_legal_fetch(str(tool_input.get("url") or ""))
+    return None
+
+
+def project_dir() -> str:
+    """Return the project folder Claude Code started in, or the checkout this file lives in."""
+    return os.environ.get("CLAUDE_PROJECT_DIR") or str(Path(__file__).resolve().parents[2])
+
+
+def main() -> int:
+    """Read one PreToolUse call from stdin and exit 2 to refuse it, 0 to allow it."""
+    try:
+        event = json.loads(sys.stdin.buffer.read().decode("utf-8"))
+        reason = check(event, project_dir(), str(Path.home()))
+    except Exception:  # fail closed: a call the hook cannot judge does not run
+        reason = "a call this hook cannot read"
+    if reason:
+        print(f"Refused by the T1.7 guard: {reason}. See docs/tickets/T1.7.md.", file=sys.stderr)
+        return REFUSED
+    return ALLOWED
+
+
+if __name__ == "__main__":
+    sys.exit(main())
