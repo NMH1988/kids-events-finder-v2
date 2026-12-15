@@ -2,6 +2,7 @@
 
 import hashlib
 import re
+from collections import Counter
 from pathlib import Path
 
 import pytest
@@ -624,8 +625,12 @@ NODE_RULE_PHRASES = [
     "say in the report which steps passed, failed or have not run yet",
     "A step counts as passed only when the PR does not remove, skip or soften it",
     "such a change is a finding of its own, and that step counts as not run",
-    "check that no test or script it loads starts a process",
-    "leave that test out (`--deselect`), take its result from CI and report it",
+    "in the workflow file or in the `package.json` script or config file the step calls",
+    "`--passWithNoTests`, an `ignores`, `include` or `testIgnore` that leaves files out",
+    "check that no test, `conftest.py` or module it imports starts a process",
+    "`os.exec*`, `os.spawn*`, `os.posix_spawn`, `asyncio.create_subprocess_*`, `multiprocessing`,"
+    " `pty`",
+    "so if one does, run no pytest on this machine, take its result from CI and report it",
     "say that these checks are not known yet",
 ]
 LOCAL_RUNNERS = r"\b(pnpm|npx|npm|yarn|corepack|node|tsc|eslint|vite|vitest|playwright|caddy)\b"
@@ -641,6 +646,9 @@ PNPM_BYPASSES = [
     "`configDependencies`",
     "`catalog` or `catalogs`",
     "so none is exempt",
+    "a lower pnpm version in `packageManager` or in CI's `PNPM_VERSION`",
+    "a change to CI's install command or its environment (a `--config.` flag,"
+    " `--no-frozen-lockfile`, an `npm_config_` variable)",
     "`patches/`",
     "`dangerouslyAllowAllBuilds`",
     "`onlyBuiltDependenciesFile`",
@@ -664,6 +672,7 @@ CODE_REVIEWER_V2 = [
     "with a `setupFiles` entry in its config that makes `fetch`, `net.connect` and `tls.connect`"
     " throw (by assignment, not `vi.spyOn` or `vi.stubGlobal`",
     "listed in every `projects` entry",
+    "`net.createConnection`, `net.Socket.prototype.connect` and `dns.lookup` too",
     SCAN_REPORTS_NO_MATCH + " **Must fix** (owner's rule 2)",
     "A one-line comment on every exported function and component",
     "Logic lives in `web/src/lib/` (or a script), not in components",
@@ -753,19 +762,47 @@ def test_node_rule_allows_no_local_command(name):
     assert "you may run" not in rule.lower()
 
 
-RUNNER_COMMAND = (
-    r"(?:cd \S+ && )?(?:\w+= )*(?:node|npx|npm|yarn|corepack|pnpm|tsc|eslint|vite|vitest"
-    r"|playwright|caddy)\b \S"
+RUNNER = (
+    r"\b(node|npx|npm|yarn|corepack|pnpm|tsc|tsx|eslint|vite|vitest|playwright|caddy|bun|bunx"
+    r"|deno)(?:\.exe|\.cmd)?\b"
 )
-NAMED_NOT_RUN = {"pnpm install", "pnpm audit", "pnpm licenses", "caddy validate"}
+RUNNER_MENTIONS = {
+    "code-reviewer.md": {
+        "caddy": 6, "corepack": 1, "eslint": 4, "node": 3, "npm": 3, "npx": 1,
+        "playwright": 3, "pnpm": 14, "tsc": 1, "vite": 2, "vitest": 4, "yarn": 1,
+    },
+    "security-reviewer.md": {
+        "caddy": 11, "corepack": 1, "eslint": 3, "node": 3, "npm": 2, "npx": 1,
+        "playwright": 2, "pnpm": 21, "tsc": 1, "vite": 2, "vitest": 3, "yarn": 1,
+    },
+    "legal-reviewer.md": {
+        "caddy": 7, "corepack": 1, "eslint": 2, "node": 2, "npm": 5, "npx": 1,
+        "playwright": 2, "pnpm": 10, "vite": 1, "vitest": 2, "yarn": 1,
+    },
+}  # fmt: skip
+
+
+def runner_mentions(text: str) -> dict[str, int]:
+    """Count every mention of a package manager, Node.js or web tool, in any form."""
+    return dict(Counter(word.lower() for word in re.findall(RUNNER, text, re.IGNORECASE)))
 
 
 @pytest.mark.parametrize("name", REVIEWERS)
-def test_no_reviewer_file_names_a_runner_command_to_run(name):
-    """Anywhere in a reviewer, a backticked web or Node command is one it must not run."""
-    spans = re.findall(r"`([^`\n]+)`", read(name))
-    commands = {span for span in spans if re.match(RUNNER_COMMAND, span)}
-    assert commands <= NAMED_NOT_RUN, commands - NAMED_NOT_RUN
+def test_runner_mentions_are_pinned(name):
+    """A new mention of node, pnpm or a web tool anywhere in a reviewer needs a reviewed pin."""
+    assert runner_mentions(read(name)) == RUNNER_MENTIONS[name]
+
+
+def test_runner_pin_catches_a_planted_command():
+    """A fenced, prefixed or .exe command added anywhere changes the pinned count."""
+    text = read("code-reviewer.md")
+    for planted in (
+        "\n```\nnode web/scripts/scan-build.ts\n```\n",
+        "Also run `NODE_OPTIONS=--x node.exe web/scripts/csp.ts`.",
+        "Then `cd web; pnpm build`.",
+        "Then `tsx web/scripts/csp.ts`.",
+    ):
+        assert runner_mentions(text + planted) != RUNNER_MENTIONS["code-reviewer.md"], planted
 
 
 def test_security_reviewer_proves_web_attacks_by_reading_only():
