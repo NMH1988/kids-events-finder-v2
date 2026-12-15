@@ -335,6 +335,97 @@ def test_calculations_keep_the_latest_successful_result():
     assert calculations(messages) == {"check_budget": {"total": 2}}
 
 
+def test_trip_plan_keeps_every_successful_train_search_and_forecast():
+    """T5.3: both ways of a trip stay; errors, other tools and non-JSON results are left out."""
+    from src.agent.runner import trip_plan
+
+    messages = [
+        ToolMessage('{"from": "A", "to": "B"}', tool_call_id="1", name="find_train_connection"),
+        ToolMessage('{"city": "B", "days": []}', tool_call_id="2", name="get_weather_forecast"),
+        ToolMessage('{"error": "x"}', tool_call_id="3", name="find_train_connection"),
+        ToolMessage("Error: bad", tool_call_id="4", name="get_weather_forecast"),
+        ToolMessage('{"from": "B", "to": "A"}', tool_call_id="5", name="find_train_connection"),
+        ToolMessage('{"days": [1]}', tool_call_id="6", name="search_knowledge_base"),
+    ]
+    assert trip_plan(messages) == {
+        "trains": [{"from": "A", "to": "B"}, {"from": "B", "to": "A"}],
+        "weather": [{"city": "B", "days": []}],
+    }
+
+
+def test_trip_plan_is_empty_without_plan_tools():
+    """A turn without a train or weather tool gives no plan, so the box shows no journeys."""
+    from src.agent.runner import trip_plan
+
+    messages = [
+        HumanMessage("zoo?"),
+        ToolMessage('{"results": []}', tool_call_id="1", name="search_knowledge_base"),
+        AIMessage("Try the zoo."),
+    ]
+    assert trip_plan(messages) == {}
+
+
+def test_party_comes_from_the_settings_in_the_graph_state():
+    """The party in the box is the app's settings: counts as integers, only known age groups."""
+    from src.agent.runner import party_of
+
+    values = {"trip": TRIP, "children": ["3-5", "6-9", "<b>x</b>"]}
+    assert party_of(values) == {
+        "adults": 2,
+        "deutschlandticket_holders": 0,
+        "children": ["3-5", "6-9"],
+    }
+    assert party_of({"trip": None, "children": []}) == {
+        "adults": None,
+        "deutschlandticket_holders": None,
+        "children": [],
+    }
+
+
+def _echo_train_tool():
+    """A fake train search that answers with the two towns it was given."""
+
+    def find_train_connection(from_city: str, to_town: str) -> str:
+        """Fake external train tool."""
+        return json.dumps({"from": from_city, "to": to_town, "results": []})
+
+    return [StructuredTool.from_function(find_train_connection)]
+
+
+def test_turn_result_holds_both_ways_and_leaves_out_a_rejected_search():
+    """T5.3: a turn's result carries every train search that ran, and the party it ran with."""
+    there = _call("find_train_connection", {"from_city": "Munich", "to_town": "Augsburg"}, "t1")
+    back = _call("find_train_connection", {"from_city": "Augsburg", "to_town": "Munich"}, "t2")
+    graph, _ = _graph([there, back, AIMessage("Done.")], _echo_train_tool())
+    result = start_turn(
+        graph,
+        "t30",
+        "trip?",
+        country="DE",
+        city="Munich",
+        children=["3-5"],
+        trip=TRIP,
+        auto_approve=True,
+    )
+    assert result.status == "done"
+    assert [(t["from"], t["to"]) for t in result.trip_plan["trains"]] == [
+        ("Munich", "Augsburg"),
+        ("Augsburg", "Munich"),
+    ]
+    assert result.party == {"adults": 2, "deutschlandticket_holders": 0, "children": ["3-5"]}
+
+    graph, _ = _graph([there, AIMessage("Done.")], _echo_train_tool())
+    paused = start_turn(graph, "t31", "trip?", country="DE", city="Munich")
+    assert paused.status == "needs_approval"
+    rejected = resume_turn(
+        graph,
+        "t31",
+        {"action": "reject", "feedback": "not now"},
+        turn_start_index=paused.start_index,
+    )
+    assert rejected.trip_plan == {}
+
+
 def test_resume_rejects_sensitive_text_the_parent_typed():
     """The approval check also runs in resume_turn, not only in the page."""
     graph, _ = _graph(
