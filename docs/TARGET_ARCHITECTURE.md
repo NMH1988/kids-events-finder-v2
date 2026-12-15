@@ -197,10 +197,10 @@ All under `/api/v1`, JSON, same origin. State-changing calls need the session co
 the turn's `start_index` (from `TurnResult.start_index`) and its context (country, city, age
 groups, trip), and passes `start_index` to `resume_turn`. The switches follow one rule:
 `auto_approve` and `memory_on` are always read from the session's **current** settings on the
-server, never from a request body. For memory, the service also stores the value at turn start
-and resumes with `memory_on` only when both the stored and the current value are on, so switching
-memory off always wins, also during a pause (2.8, 2.11; today's app also resumes with the current
-settings).
+server at every step, never from a request body, as 2.8 and 2.11 say and today's app does. So
+switching memory off wins at the next step, also during a pause; and a save that paused while
+memory was off is decided by the switch at approval time (owner decision of 2026-11-26 in 2.11,
+`tests/test_memory.py::test_switching_memory_on_during_a_pause_saves_the_approved_save`).
 
 | Method and path | Purpose | Notes |
 |---|---|---|
@@ -346,7 +346,7 @@ the agent.
 
 ### 7.6 Supply chain
 - pnpm with a committed lockfile; install scripts of dependencies off by default (pnpm 10) and allowed one by one; a minimum release age for new versions **[verify the pnpm setting name]**; Dependabot or Renovate; `pnpm audit` and `pip-audit` in CI.
-- A licence check in CI for every npm and Python dependency as an **allowlist** of declared licences: 6.4's licences plus the owner's recorded decisions, read from a machine-readable list referenced from 6.4 (T2.3's `docs/THIRD_PARTY_LICENCES.md` takes it over once it exists); any other declared licence fails, including LGPL, CC-BY or BlueOak. A checker sees only what packages declare: bundled parts stay with T2.3's offline listing. Packages whose decision is still open in T2.2 or T2.3 sit on a short pending list that the check reports on every run without failing, each line naming its ticket; a new dependency can never be added to it. A generated licences page in the app (the deployment checklist asks for one).
+- A licence check in CI for every npm and Python dependency as an **allowlist** of declared licences: 6.4's licences plus the owner's recorded decisions, read from `data/licence_decisions.json`, referenced from 6.4 (once T2.3 creates `docs/THIRD_PARTY_LICENCES.md`, that register points to the file and a docs-layout test checks that the two agree, so the decisions have one record); any other declared licence fails, including LGPL, CC-BY or BlueOak. A checker sees only what packages declare: bundled parts stay with T2.3's offline listing. Packages whose decision is still open in T2.2 or T2.3 sit on a short pending list that the check reports on every run without failing, each line naming its ticket; a new dependency can never be added to it. A generated licences page in the app (the deployment checklist asks for one).
 - An SBOM (CycloneDX) per release; the API image built from a pinned slim base, run as a non-root user with a read-only file system.
 - Python dependencies locked with hashes (`uv lock` or `pip-compile --generate-hashes`).
 
@@ -412,7 +412,7 @@ basics and React components (slice 1), TanStack Router and Query (slices 1-2), s
 | TanStack Start is young; its static mode may change | Prerendering is only for public pages; the fallback is a plain Vite SPA with a small prerender script |
 | Animation hurts performance or accessibility | Motion tokens with limits, `prefers-reduced-motion` honoured everywhere, animate only `transform` and `opacity`, performance budget in CI |
 | The look drifts towards "for children" (1.1, 5.4) | `DESIGN_SYSTEM.md` rules; legal-reviewer on every UI ticket; wording addressed to parents only |
-| Thread bridge between sync LangGraph and async SSE leaks or deadlocks | The receive stream closed in `finally`, so a disconnect makes the progress callback drop out; the turn runs to its end and its result is read from the checkpoint (a thread cannot be cancelled); a turn timeout through `AGENT_RECURSION_LIMIT` and the outside calls' timeouts; a test with a client that disconnects mid-turn |
+| Thread bridge between sync LangGraph and async SSE leaks or deadlocks | The receive stream closed in `finally`, so a disconnect makes the progress callback drop out; the turn runs to its end and its result is read from the checkpoint (a thread cannot be cancelled); a bound on steps (`AGENT_RECURSION_LIMIT`) and the model and HTTP timeouts; a test with a client that disconnects mid-turn |
 | Two code bases double the review work | One monorepo, one CI, generated client, reviewers run on both parts |
 | Self-hosted fonts or illustrations without a clear licence | Owner decision per item under 6.4; illustrations made for the project or openly licensed with attribution only |
 | Scope grows before parity | Slices in order; nothing new until slice 8 except what the owner adds as tickets |
