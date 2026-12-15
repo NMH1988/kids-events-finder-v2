@@ -8,6 +8,7 @@ from src.tools.external import (
     ATTRIBUTION_OSM,
     ATTRIBUTION_TICKETMASTER,
     ATTRIBUTION_WEATHER,
+    TRANSITOUS_CREDIT,
 )
 
 
@@ -103,8 +104,7 @@ talking to an AI assistant, and every answer is labelled as AI-generated.
 - {ATTRIBUTION_TICKETMASTER}
 - {ATTRIBUTION_WEATHER}
 - {ATTRIBUTION_GEOCODING}
-- Journeys by [Transitous](https://transitous.org/sources/) (see its data sources); German
-  timetables by DELFI e.V. and others; street data © OpenStreetMap contributors.
+- {TRANSITOUS_CREDIT}.
 - Ticket prices: copied by hand from bahn.de with the date they were checked. Always check
   the current price and area before you buy.
 - Directions open in Google Maps.

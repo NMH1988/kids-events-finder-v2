@@ -21,10 +21,27 @@ ATTRIBUTION_TICKETMASTER = "Event data from Ticketmaster Discovery API"
 ATTRIBUTION_WEATHER = "Weather data by Open-Meteo.com (CC BY 4.0)"
 ATTRIBUTION_GEOCODING = "Town lookup by Open-Meteo.com geocoding, GeoNames data (CC BY 4.0)"
 TRANSITOUS_SOURCES_URL = "https://transitous.org/sources/"
+# Where the credits under an answer link to, as the licences ask (docs/THIRD_PARTY_TERMS.md, T5.5).
+OSM_COPYRIGHT_URL = "https://www.openstreetmap.org/copyright"
+OPEN_METEO_URL = "https://open-meteo.com/"
+CC_BY_4_URL = "https://creativecommons.org/licenses/by/4.0/"
 ATTRIBUTION_TRANSITOUS = (
     "Journeys by Transitous (https://transitous.org/sources/); timetables by DELFI e.V. and "
     "others; street data © OpenStreetMap contributors"
 )
+# The credit the app shows under train answers and on the About page (T5.3, LEGAL_COMPLIANCE 6.3):
+# the feeds behind German regional journeys that ask for credit are named with their licences;
+# the sources page lists every feed with its licence and source (CC BY 4.0 s. 3(a)(2)).
+TRANSITOUS_CREDIT = (
+    f"Journeys computed by [Transitous]({TRANSITOUS_SOURCES_URL}) from timetables of DELFI e.V. "
+    f"and VBB ([CC BY 4.0]({CC_BY_4_URL})), VBN "
+    "([CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)) and the other sources "
+    f"listed with their licences on [transitous.org/sources]({TRANSITOUS_SOURCES_URL}); street "
+    f"data © [OpenStreetMap contributors]({OSM_COPYRIGHT_URL}) (ODbL)"
+)
+# The weather credit under an answer and under the trip plan box's weather card, with the links
+# the licence asks for (T5.5, T5.3); tool results keep the plain `ATTRIBUTION_WEATHER`.
+WEATHER_CREDIT = f"Weather data by [Open-Meteo.com]({OPEN_METEO_URL}) ([CC BY 4.0]({CC_BY_4_URL}))"
 
 # OpenStreetMap tag filters for each category the agent may ask for.
 _OSM_FILTERS: dict[str, tuple[str, ...]] = {
@@ -327,7 +344,12 @@ def _local_clock(timestamp: str, zone: ZoneInfo) -> str:
 
 def _delay_minutes(leg: dict) -> int | None:
     """Return the live departure delay of a ride in minutes, or None without live data."""
-    if not leg.get("realTime") or not leg.get("scheduledStartTime") or not leg.get("startTime"):
+    # Only a real boolean counts as live data: "false" or 1 from a service is not (T5.3, 7.3).
+    if (
+        leg.get("realTime") is not True
+        or not leg.get("scheduledStartTime")
+        or not leg.get("startTime")
+    ):
         return None
     actual = datetime.fromisoformat(leg["startTime"].replace("Z", "+00:00"))
     planned = datetime.fromisoformat(leg["scheduledStartTime"].replace("Z", "+00:00"))
@@ -379,7 +401,10 @@ def find_train_connection(
                 "transfers": itinerary.get("transfers", len(rides) - 1),
                 "rides": [_describe_leg(leg) for leg in rides],
                 # Live delay data exists only where operators publish it (GTFS-RT).
-                "live_data": any(leg.get("realTime") for leg in rides),
+                "live_data": any(leg.get("realTime") is True for leg in rides),
+                # The delay is the first train's: the trip box needs to know whether that train
+                # itself has live data, not only any train of the journey (T5.3, 7.3).
+                "first_ride_live_data": rides[0].get("realTime") is True,
                 "delay_min": _delay_minutes(rides[0]),
                 "cancelled": any(leg.get("cancelled") for leg in rides),
             }

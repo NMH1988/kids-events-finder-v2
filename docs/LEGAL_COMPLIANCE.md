@@ -312,7 +312,9 @@ The users are parents, but the app handles data about children, who are speciall
   grounding check removes any other link. Money is calculated in code, never by the model: the
   family for the ticket comparison is taken from the app's settings (the model cannot pass it), and
   the ticket and budget figures are shown under the answer from the tool results, not from the
-  model's text.
+  model's text. The trip plan box (T5.3) also shows every journey and forecast of the turn from
+  the tool results, with the journey planner named as their source and no promise that the times
+  are right (7.2, 7.3); only its money figures say "this box is right".
 
 ## 5. Advertising, affiliate links and ranking (UWG)
 Affiliate links are **off** in the Capstone version. Before they are switched on:
@@ -339,7 +341,9 @@ Affiliate links are **off** in the Capstone version. Before they are switched on
   checked (`data/fares.json`).
 - **6.3 Licences and attribution** for every data source are recorded in the data source register
   below and shown on the About page; under an answer, the app itself (not the model) credits the
-  live sources it used. A new source is not used until its licence is checked and recorded,
+  live sources used so far in the conversation, also when the answer reuses an earlier turn's
+  results, with the links the licences ask for (OpenStreetMap's copyright page, Open-Meteo, and
+  CC BY 4.0 for Open-Meteo and GeoNames; T5.5). A new source is not used until its licence is checked and recorded,
   including whether commercial use is allowed.
 - **6.4 Licences of everything we use.** Only permissive licences (MIT, BSD, Apache-2.0, ISC,
   PSF, MPL-2.0 unmodified) for Python packages (runtime and dev), JavaScript libraries, fonts,
@@ -633,9 +637,47 @@ The terms, limits and attribution rules of each outside service, with the dates 
 | Open-Meteo | Weather, geocoding | CC BY 4.0, attribution | **No on the free API** | Paid plan, or DWD / Bright Sky, before income; attribution shown under answers by the app |
 | Ticketmaster Discovery API | Family events | Ticketmaster Discovery API terms (attribution, no caching beyond the terms, privacy link) | Check terms; revenue only through its affiliate programme | Optional key, read only through `config.get_secret()`; family events only; attribution shown under answers by the app |
 | Google Maps URLs, Place IDs | Directions, transit | Public URL scheme, no key | Yes | Place IDs may be stored |
-| Transitous | Train journeys (current code) | Free for open-source, non-commercial projects only | No | Owner decision 2026-11-19: the repository stays public while Transitous is used. Since 2026-12-15 the code runs from the public repository https://github.com/NMH1988/kids-events-finder-v2 (MIT, a continuation of the Capstone repository https://github.com/NMH1988/kids-events-finder, which is also public and still holds code that calls Transitous; Q2 in `docs/TARGET_ARCHITECTURE.md`); the condition applies to both. **Must be switched off before the repository goes private or the app earns money.** Visible link to https://transitous.org/sources/ (About page); its sources' conditions apply (OSM attribution); coordinate with Transitous above 720 `/plan` requests per day; the service may stop at any time, so DELFI + MOTIS is the fallback |
+| Transitous | Train journeys (current code) | Free for open-source, non-commercial projects only | No | Owner decision 2026-11-19: the repository stays public while Transitous is used. Since 2026-12-15 the code runs from the public repository https://github.com/NMH1988/kids-events-finder-v2 (MIT, a continuation of the Capstone repository https://github.com/NMH1988/kids-events-finder, which is also public and still holds code that calls Transitous; Q2 in `docs/TARGET_ARCHITECTURE.md`); the condition applies to both. **Must be switched off before the repository goes private or the app earns money.** Visible link to https://transitous.org/sources/ (About page); its sources' conditions apply (OSM attribution); coordinate with Transitous above 720 `/plan` requests per day; the service may stop at any time, so DELFI + MOTIS is the fallback. The feeds behind German journeys and their credit: the table below (T5.3) |
 | DELFI GTFS (planned) | Timetables | CC BY 4.0 | Yes | Self-hosted MOTIS |
 | gtfs.de realtime (planned) | Live delays | CC BY-SA 4.0 | Yes, share-alike on derived data | No warranty of completeness |
+
+### Feeds behind Transitous journeys in Germany (T5.3)
+
+Read on https://transitous.org/sources/ on 2026-12-15: the Germany section (86 feeds) and the
+"European Union" section (4 feeds) in full; the other national sections were not read (one of
+them, Czechia's CZPTT feed under CC0 1.0, lists DB and ÖBB trains). The planner's ride data does
+carry hints of its source (the MOTIS OpenAPI file, tag v2.11.4, read on 2026-12-15 at the owner's
+request: a ride's `source` is the file name and line its trip comes from, and it has agency
+fields; there is no feed id), but the app reads none of them, so each decision below covers every
+Transitous journey the app shows, in the trip plan box and in the model's answer. The app asks only
+for the modes in `config.REGIONAL_TRANSIT_MODES` (regional rail, S-Bahn, subway, tram, bus, ferry);
+in MOTIS, `BUS` means short-distance buses only, long-distance coaches are `COACH` and night trains
+`NIGHT_RAIL`, which the app does not ask for, so feeds of those modes appear only if they code a
+ride otherwise (not verified). Credit:
+`TRANSITOUS_CREDIT` (`src/tools/external.py`) under every train answer and on the About page names
+the feeds that ask for credit with their licences and links to the sources page, which lists every
+feed with its licence and source (CC BY 4.0 s. 3(a)(2): a link to a page with the required details
+may be enough).
+
+| Feed (publisher) | Kind | Licence on the sources page | Commercial use | Decision and notes |
+|---|---|---|---|---|
+| DELFI (DELFI e.V., Germany-wide) | Timetables; live feeds from three hosts, each under its own conditions | CC BY 4.0 (timetables); the live feeds' conditions were not read | Yes (timetables); live feeds unclear | Credited by name with the licence. The owner reads the live feeds' conditions by hand (owner decision 2026-12-15) |
+| VBB (Berlin-Brandenburg) | Timetables and live data | CC BY 4.0 | Yes | Credited by name with the licence |
+| VBN (Bremen-Lower Saxony) | Timetables and live data | CC BY-SA 4.0 | Yes, share-alike on adaptations | Shown with its credit for the local demo (owner decision 2026-12-15); for a lawyer before a public deployment: does showing single journeys computed from it trigger share-alike (T5.3 Notes) |
+| KVV (Karlsruhe) | Timetables and live data | CC0 1.0 | Yes | No credit required |
+| Sommerbergbahn Bad Wildbad (community feed) | Timetables | CC0 1.0 | Yes | No credit required |
+| AVV Aachen | Timetables | Not named on the page (its own licence readme) | Unclear | Shown (owner decision 2026-12-15, as the app cannot tell feeds apart); the owner reads the readme by hand |
+| Ferry Marc Freiwald (community feed) | Timetables | Not named on the page (a licence file on GitHub) | Unclear | As AVV Aachen |
+| Amarillo BW (MobiData BW, ride sharing) | Timetables and live data | Not stated | Unclear | Not a requested mode, probably not used; owner reads by hand |
+| Bike, scooter and car sharing feeds (78, from MobiData BW, nextbike, Dott, Lime, Donkey, Zeus, Esel) | Sharing data | Not stated | Unclear | The app requests no rental modes, so probably not used; owner reads by hand |
+| European Sleeper (EU) | Timetables and live data | ODbL 1.0 | Yes, share-alike on derived databases | Night trains (`NIGHT_RAIL`, not a requested mode). Shown like VBN for the local demo, relying on the link to the sources page (owner decision 2026-12-15); before a public deployment, an ODbL notice that names this database (ODbL s. 4.3) |
+| FlixBus and FlixTrain (EU) | Timetables and live data | Not stated (conditions on transport.data.gouv.fr) | Unclear | German FlixTrain trains also come inside the DELFI feed (listed there as an operator), under its CC BY 4.0; its coaches are `COACH` in MOTIS, which the app does not ask for, unless a feed codes them as `BUS` (not verified); owner reads by hand |
+| BlaBlaCar Bus (EU) | Timetables | Not stated (conditions on transport.data.gouv.fr) | Unclear | Long-distance coaches (`COACH`, not requested) unless coded as `BUS` (not verified); owner reads by hand |
+| Optima Tours (EU, community feed) | Timetables | CC0 1.0 | Yes | No credit required |
+
+No feed on the page says "non-commercial". Transitous itself stays free only for open-source,
+non-commercial use (row above), so the commercial-use answers matter only after Transitous is
+replaced.
 
 ## Register: processing
 
