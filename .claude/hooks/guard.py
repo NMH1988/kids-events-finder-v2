@@ -20,7 +20,12 @@ from urllib.parse import urlsplit
 REFUSED = 2
 ALLOWED = 0
 
-FILE_TOOLS = {"Read": "file_path", "Edit": "file_path", "Write": "file_path"}
+FILE_TOOLS = {
+    "Read": "file_path",
+    "Edit": "file_path",
+    "Write": "file_path",
+    "MultiEdit": "file_path",
+}
 NOTEBOOK_TOOLS = {"NotebookEdit": "notebook_path"}
 SEARCH_TOOLS = {"Grep", "Glob"}
 SHELL_TOOLS = {"Bash", "PowerShell"}
@@ -46,6 +51,17 @@ LEGAL_HOSTS = frozenset(
 EUR_LEX_PATH = re.compile(r"/legal-content/(EN|DE)/TXT/")
 EUR_LEX_QUERY = re.compile(r"uri=CELEX:[0-9A-Z()]+")
 PYPI_PATH = re.compile(r"/pypi/[A-Za-z0-9._-]+/json")
+# Shell commands that reach the network other than through git and gh's PR commands: the legal
+# reviewer may not run them, so its allowlist cannot be bypassed through the shell.
+LEGAL_SHELL_NETWORK = re.compile(
+    r"(?:^|[;&|(`\n]|\$\()\s*(?:curl|wget|iwr|irm|invoke-webrequest|invoke-restmethod"
+    r"|start-bitstransfer|certutil|bitsadmin|nc|ncat|netcat|telnet|ssh|scp|sftp|ftp|rsync|socat"
+    r"|nslookup|dig)\b"
+    r"|\bgh\s+(?:gist|api|release|repo|secret|variable|workflow|run|browse)\b"
+    r"|\bgit\s+(?:push|remote|clone|ls-remote|submodule)\b"
+    r"|\bgit\s+fetch\b(?![^;&|\n]*\borigin\s+pull/\d+/head\b)"
+    r"|-m\s+http\.server"
+)
 
 # Names of never-open paths inside a shell command, a Grep glob or a Glob pattern.
 _EDGE = r"(?<![a-z0-9_.-])"
@@ -57,14 +73,40 @@ NAMED_PATHS = [
     ),
     (re.compile(_EDGE + r"\.env(?![a-z0-9_-])"), ".env"),
     (re.compile(_EDGE + r"data/(feedback|eval_runs|memory)(?![a-z0-9_-])"), "stored data"),
-    (re.compile(_EDGE + r"chroma(?:/|(?=\s*(?:$|[;&|)<>])))"), "chroma/"),
+    (re.compile(_EDGE + r"chroma/"), "chroma/"),
+    (re.compile(r"/chroma(?![a-z0-9_.-])"), "chroma/"),
 ]
 GLOB_EXTRA = [(re.compile(_EDGE + r"chroma(?![a-z0-9_-])"), "chroma/")]
 PARENT = re.compile(r"(^|/)\.\.(/|$)")
+DRIVE_RELATIVE = re.compile(r"\s*[A-Za-z]:(?![/\\])")
+SHORT_NAME = re.compile(r"~\d")
+GLOB_CHARS = re.compile(r"[*?\[\]{}]")
 _START = r"(?:^|[;&|(`\n]|\$\()\s*"
 _END = r"\s*(?:$|[;&|)>`\n])"
+_GIT = r"\bgit(?:\s+-[a-z]\s+\S+|\s+--\S+)*\s+"
+# A bare "chroma" counts only as an argument of a command that lists or reads files.
+SHELL_CHROMA = [
+    (
+        re.compile(
+            _START + r"(?:ls|dir|du|cat|type|find|tree|gci|get-childitem|get-content|gc|tar|zip|cp"
+            r"|copy|mv|move|rm|sqlite3|head|tail|less|more|strings|xxd|od)\b[^;&|\n]*\s['\"]?"
+            r"chroma(?![a-z0-9_.-])"
+        ),
+        "chroma/",
+    )
+]
 KEY_DUMPS = [
-    (re.compile(_START + r"(?:env|set)" + _END), "printing the environment"),
+    (re.compile(_START + r"set" + _END), "printing the environment"),
+    (
+        re.compile(_START + r"env(?:\s+-\S+(?:\s+[a-z_][a-z0-9_]*(?![=a-z0-9_]))?)*" + _END),
+        "printing the environment",
+    ),
+    (re.compile(_START + r"export(?:\s+-p)?" + _END), "printing the environment"),
+    (
+        re.compile(_START + r"(?:declare|typeset)\s+-[a-z]*[px][a-z]*" + _END),
+        "printing the environment",
+    ),
+    (re.compile(r"/proc/[^/\s]+/environ"), "printing the environment"),
     (re.compile(_START + r"printenv\b"), "printing the environment"),
     (
         re.compile(
@@ -80,24 +122,52 @@ KEY_DUMPS = [
         ),
         "reading a key from the environment",
     ),
-    (re.compile(r"\bgh\s+auth\s+token\b"), "printing a token"),
-    (re.compile(r"--show-token\b|\bgh\s+auth\s+status\b[^;&|\n]*\s-t\b"), "printing a token"),
+    (re.compile(r"\bgh\s+auth\s+(?:token|status)\b"), "printing a token"),
+    (re.compile(r"--show-token\b"), "printing a token"),
     (re.compile(r"\bgit\s+credential\b"), "printing a token"),
 ]
 PR_CHECKOUTS = [
     (re.compile(r"\bgh\s+(?:pr\s+checkout|co)\b"), "checking out a PR"),
+    (re.compile(r"\bpull/[^\s:]+:"), "checking out a PR"),
     (
         re.compile(
-            r"\bgit\b[^;&|\n]*\b(?:checkout|switch|worktree\s+add)\b[^;&|\n]*(?:fetch_head|\bpull/)"
+            _GIT + r"(?:checkout|switch|worktree\s+add|reset|merge|rebase|cherry-pick|pull|branch"
+            r"|tag|restore|read-tree)\b[^;&|\n]*(?:fetch_head|\bpull/)"
         ),
         "checking out a PR",
     ),
 ]
+# Text sent on stdin through a quoted heredoc to a command that only stores it (a PR comment,
+# a PR or issue body, a commit message) is data, not a command: only its first line is judged.
+DATA_SINK = re.compile(
+    r"(?:gh\s+(?:pr|issue)\s+(?:comment|create|edit)|git\s+commit)\b[^\n<;&|`$()]*?"
+    r"\s(?:--body-file|-F|--file)[ =]-\s*<<(-?)'([A-Za-z0-9_]+)'\s*",
+)
+# git check-ignore only reports whether a path is ignored; it never reads the file.
+CHECK_IGNORE = re.compile(
+    r"git\s+check-ignore(?:\s+-{1,2}[a-z-]+)*(?:\s+['\"]?[A-Za-z0-9._/~-]+['\"]?)+"
+)
+_PATH_ERRORS = (OSError, ValueError)
 
 
 def _is_absolute(text: str) -> bool:
     """Tell whether a slash-separated path is absolute (POSIX root or a drive letter)."""
     return text.startswith("/") or re.match(r"[A-Za-z]:(/|$)", text) is not None
+
+
+def path_problem(raw: str) -> str | None:
+    """Refuse path forms the resolver cannot judge safely, before anything touches the disk."""
+    text = raw.strip().replace("\\", "/")
+    if DRIVE_RELATIVE.match(text):
+        return "a drive-relative path"
+    if text.startswith(("//?/", "//./")):
+        if not re.match(r"//[?.]/[A-Za-z]:/", text):
+            return "a device path"
+    elif text.startswith(("//", "/??/")):
+        return "a network or device path"
+    if any(SHORT_NAME.search(part) for part in text.split("/")):
+        return "a short (8.3) file name"
+    return None
 
 
 def canonical(raw: str, cwd: str, home: str) -> list[str]:
@@ -109,12 +179,17 @@ def canonical(raw: str, cwd: str, home: str) -> list[str]:
     for prefix in ("//?/", "//./"):
         if text.startswith(prefix):
             text = text[len(prefix) :]
+    drive = re.match(r"[A-Za-z]:", cwd.replace("\\", "/"))
+    if drive and text.startswith("/") and not text.startswith("//"):
+        # On Windows a rooted path ("\\x", "/c/x") is on the cwd's drive or names a drive.
+        letter = re.match(r"/([A-Za-z])(?:/|$)", text)
+        text = f"{letter.group(1)}:{text[2:]}" if letter else drive.group(0) + text
     if not _is_absolute(text):
         text = cwd.replace("\\", "/").rstrip("/") + "/" + text
     if os.path.isabs(text):
         try:
             text = os.path.realpath(text).replace("\\", "/")
-        except OSError, ValueError:
+        except _PATH_ERRORS:
             pass
         for prefix in ("//?/", "//./"):
             if text.startswith(prefix):
@@ -137,6 +212,8 @@ def never_open(parts: list[str], home_parts: list[str]) -> str | None:
         following = parts[i + 1] if i + 1 < len(parts) else None
         if part == ".streamlit" and following == "secrets.toml":
             return ".streamlit/secrets.toml"
+        if part == ".streamlit" and following and following != "config.toml":
+            return "the .streamlit folder"
         if part == ".env":
             return ".env"
         if part == "chroma":
@@ -164,13 +241,20 @@ def _fold(text: str) -> str:
 
 def check_file(raw: str, cwd: str, home: str) -> str | None:
     """Refuse a file tool on a never-open path."""
+    problem = path_problem(raw)
+    if problem:
+        return problem
     hit = never_open(canonical(raw, cwd, home), canonical(home, cwd, home))
     return f"never-open path ({hit})" if hit else None
 
 
 def check_search(tool_input: dict, tool: str, cwd: str, home: str, project: str) -> str | None:
     """Refuse a Grep or Glob that reaches a never-open path or leaves the project folder."""
-    parts = canonical(str(tool_input.get("path") or cwd), cwd, home)
+    raw = str(tool_input.get("path") or cwd)
+    problem = path_problem(raw)
+    if problem:
+        return problem
+    parts = canonical(raw, cwd, home)
     hit = never_open(parts, canonical(home, cwd, home))
     if hit:
         return f"never-open path ({hit})"
@@ -186,18 +270,54 @@ def check_search(tool_input: dict, tool: str, cwd: str, home: str, project: str)
         return f"never-open path ({label})"
     if PARENT.search(folded):
         return "a search outside the project folder"
-    if _is_absolute(folded):
-        prefix = re.split(r"[*?\[{]", folded, maxsplit=1)[0]
-        absolute = canonical(prefix, cwd, home)
-        if absolute[: len(project_parts)] != project_parts:
+    problem = pattern_problem(folded)
+    if problem:
+        return problem
+    if _is_absolute(folded) or folded.startswith("~"):
+        if path_problem(folded):
+            return path_problem(folded)
+        fixed = GLOB_CHARS.split(folded, maxsplit=1)[0]
+        directory = fixed if fixed.endswith("/") else fixed.rsplit("/", 1)[0] + "/"
+        absolute = canonical(directory, cwd, home)
+        if len(absolute) < len(project_parts) or absolute[: len(project_parts)] != project_parts:
             return "a search outside the project folder"
     return None
 
 
+def pattern_problem(folded: str) -> str | None:
+    """Refuse wildcards that could stand for a never-open name in a Grep glob or Glob pattern."""
+    if folded.startswith(("{", "[")):
+        return "a pattern that could reach a never-open path"
+    segments = folded.split("/")
+    for index, segment in enumerate(segments):
+        if not GLOB_CHARS.search(segment) or segment == "**":
+            continue
+        after_data = index > 0 and segments[index - 1] == "data"
+        if segment.startswith((".", "[", "{", "chrom", "secret")) or after_data:
+            return "a pattern that could reach a never-open path"
+    return None
+
+
+def shell_to_check(command: str) -> str:
+    """Return what the shell rules judge: the command, or only the first line of a data heredoc."""
+    if CHECK_IGNORE.fullmatch(command.strip()):
+        return ""
+    lines = command.split("\n")
+    head = DATA_SINK.fullmatch(lines[0].strip())
+    if not head:
+        return command
+    strip_tabs, delimiter = head.group(1) == "-", head.group(2)
+    for index, line in enumerate(lines[1:], start=1):
+        if (line.lstrip("\t") if strip_tabs else line) == delimiter:
+            rest = lines[index + 1 :]
+            return lines[0] if not any(part.strip() for part in rest) else command
+    return command
+
+
 def check_shell(command: str) -> str | None:
     """Refuse a shell command that names a never-open path, dumps keys or checks out a PR."""
-    folded = _fold(command)
-    label = _named(folded, NAMED_PATHS)
+    folded = _fold(shell_to_check(command))
+    label = _named(folded, NAMED_PATHS) or _named(folded, SHELL_CHROMA)
     if label:
         return f"never-open path ({label})"
     return _named(folded, KEY_DUMPS) or _named(folded, PR_CHECKOUTS)
@@ -239,7 +359,12 @@ def check(event: dict, project: str, home: str) -> str | None:
     if tool in SEARCH_TOOLS:
         return check_search(tool_input, tool, cwd, home, project)
     if tool in SHELL_TOOLS:
-        return check_shell(str(tool_input.get("command") or ""))
+        command = str(tool_input.get("command") or "")
+        if event.get("agent_type") == LEGAL_REVIEWER and LEGAL_SHELL_NETWORK.search(
+            shell_to_check(command).lower()
+        ):
+            return "a network command the legal reviewer may not run"
+        return check_shell(command)
     if tool == "WebFetch" and event.get("agent_type") == LEGAL_REVIEWER:
         return check_legal_fetch(str(tool_input.get("url") or ""))
     return None

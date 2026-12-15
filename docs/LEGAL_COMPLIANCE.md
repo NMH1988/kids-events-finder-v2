@@ -217,14 +217,20 @@ The users are parents, but the app handles data about children, who are speciall
   invite codes and rate limits protect the deployed app. Every length limit on the parent's text
   (question, reject reason, edited values, folded length) is enforced on the server, not only by
   the text box, so the privacy check stays fast.
-  In development, Claude Code may not open the key files or stored user data
-  (`.streamlit/secrets.toml`, `.env`, `~/.streamlit/`, `data/feedback/`, `data/eval_runs/`,
-  `data/memory/`, `chroma/`), in this checkout, its worktrees or a sibling checkout: deny rules in
-  the tracked `.claude/settings.json` and a guard hook (`.claude/hooks/guard.py`) that also refuses
-  searches outside the project folder, shell commands that name those paths, print the
-  environment or a token or check out a PR, and the legal reviewer's fetches off its allowlist
-  (T1.7). The shell check is a tripwire, not proof (a wildcard or a variable can name a path
-  without its letters); the deny rules are the block.
+  In development (T1.7), Claude Code's file tools (Read, Edit, Write, NotebookEdit, Grep, Glob)
+  cannot open the key files or stored user data (`.streamlit/secrets.toml`, `.env`,
+  `~/.streamlit/`, `data/feedback/`, `data/eval_runs/`, `data/memory/`, `chroma/`) in a session
+  started in a checkout that carries `.claude/settings.json` and `.claude/hooks/guard.py` (branches
+  from T1.7 on; older branches and their worktrees have no block): deny rules match these paths at
+  any absolute path, and the guard hook resolves each path (sibling checkouts, rooted, short,
+  device and network forms) and keeps searches inside the project folder. Shell commands are not
+  covered by the deny rules: the hook refuses those that name these paths, print the environment
+  or a token, or check out a PR, but a wildcard, a variable or a script can avoid the names, so the
+  shell check is a tripwire, not a block. The legal reviewer's web allowlist binds its WebFetch
+  and the network commands the hook recognises in its shell, and relies on Claude Code naming the
+  agent in each call. A hard link to a key file is not seen. The hook needs a `python` on the
+  `PATH`; the settings ask Claude Code to refuse the call when the hook cannot run (not yet tried
+  live).
 - **2.10 No tracing, quiet logs.** No LangSmith or other third-party tracing, observability or
   error-reporting service (they would receive messages, age groups and trip settings): the tracing
   switches in `config.TRACING_ENV_OFF` are forced off in `src/llm.py`. Libraries that log request
