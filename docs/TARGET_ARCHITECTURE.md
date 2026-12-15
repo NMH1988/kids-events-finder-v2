@@ -194,11 +194,13 @@ All under `/api/v1`, JSON, same origin. State-changing calls need the session co
 `X-Requested-With: kof` header and a matching `Origin` (section 7.2).
 
 **Turn state stays on the server.** When a turn starts, the service stores with the conversation
-the turn's `start_index` (from `TurnResult.start_index`), its context (country, city, age groups,
-trip) and its `auto_approve` and `memory_on` values, and passes them to `resume_turn`. The decision
-body never carries them, so a client cannot switch memory or auto-approval between a pause and its
-resume. (2.11 reads the memory switch again at every step: the decision endpoint takes the
-current switch from the session's settings, not from the request.)
+the turn's `start_index` (from `TurnResult.start_index`) and its context (country, city, age
+groups, trip), and passes `start_index` to `resume_turn`. The switches follow one rule:
+`auto_approve` and `memory_on` are always read from the session's **current** settings on the
+server, never from a request body. For memory, the service also stores the value at turn start
+and resumes with `memory_on` only when both the stored and the current value are on, so switching
+memory off always wins, also during a pause (2.8, 2.11; today's app also resumes with the current
+settings).
 
 | Method and path | Purpose | Notes |
 |---|---|---|
@@ -223,7 +225,11 @@ turn in a worker thread (`anyio.to_thread.run_sync`) and bridges the callback in
 stream that the SSE response drains. The callback hands each label to the event loop with
 `anyio.from_thread.run(send_stream.send, label)` (or `loop.call_soon_threadsafe(queue.put_nowait,
 label)`), never with `asyncio.Queue.put` from the thread, which only creates a coroutine that is
-never awaited and drops every label without an error. The service catches `StaleDecision` before
+never awaited and drops every label without an error. The SSE generator closes the receive end of
+the stream in a `finally` block, so after a disconnect the next `send` raises, `_report` drops the
+callback and the worker thread runs on to the end of the turn instead of blocking forever; a
+test disconnects a client mid-turn and checks that the lock is released when the turn ends.
+The service catches `StaleDecision` before
 `InputRejected`, its parent class, so a stale decision becomes a `stale` event and not a
 `rejected_input` one.
 
@@ -231,7 +237,7 @@ never awaited and drops every label without an error. The service catches `Stale
 sequenceDiagram
     participant P as Parent (web)
     participant A as FastAPI
-    participant R as runner (core)
+    participant R as runner (src)
     participant G as LangGraph + checkpointer
     participant T as Outside tool
     P->>A: POST /conversations/{id}/turns (text, context)
@@ -264,7 +270,7 @@ ignores duplicates.
 **Answers as blocks.** Today the answer is Markdown. The API returns it as typed blocks so the
 front end can render joyful cards without trusting model text: `text` (sanitized Markdown, no
 images or HTML), `place` (name, short description, age groups, indoor flag, **verified** website
-URL, directions URL built in `core/geo.py`), `event`, `journey`, `weather`. Only URLs that passed
+URL, directions URL built in `src/geo.py`), `event`, `journey`, `weather`. Only URLs that passed
 the grounding check appear; the block builder is server code, not the model. Building blocks from
 tool results is T5.3's idea (trip plan box) carried to every answer.
 
@@ -308,11 +314,11 @@ the agent.
 ### 7.2 The web layer
 - **Same origin only:** Caddy serves the web build and proxies `/api`; CORS stays off.
 - **CSRF:** `SameSite=Lax` plus a required custom header and an exact `Origin` check on every state-changing request.
-- **A strict Content Security Policy enforces 3.4 in the browser:** `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; worker-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'; require-trusted-types-for 'script'; upgrade-insecure-requests`. Any accidental load from another host is blocked and shows up in tests. If the prerendered HTML carries inline scripts (hydration data, **[verify]** for TanStack Start), a nonce is impossible on static files: the build computes their SHA-256 hashes and writes them into the `Caddyfile`'s `script-src`. Trusted Types get a named policy (`trusted-types kof`) created once by the app, with no `'allow-duplicates'`; a library that writes strings to a script sink must go through it or is replaced. Motion animates through inline style properties set from JavaScript, which `style-src 'self'` allows; check this in the first slice. Every Playwright run listens for `securitypolicyviolation` events and fails on any.
+- **A strict Content Security Policy enforces 3.4 in the browser:** `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; worker-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'; require-trusted-types-for 'script'; upgrade-insecure-requests`. Any accidental load from another host is blocked and shows up in tests. If the prerendered HTML carries inline scripts (hydration data, **[verify]** for TanStack Start), a nonce is impossible on static files: the build computes their SHA-256 hashes and writes them into a generated file that the committed `Caddyfile` loads with `import`, so the committed file never drifts. Trusted Types get a named policy (`trusted-types kof`) created once by the app, with no `'allow-duplicates'`; a library that writes strings to a script sink must go through it or is replaced. Motion animates through inline style properties set from JavaScript, which `style-src 'self'` allows; check this in the first slice. Every Playwright run listens for `securitypolicyviolation` events and fails on any.
 - Other headers, exact values: `Strict-Transport-Security: max-age=31536000; includeSubDomains` (preload later, and only on the real host name, never on `localhost`); `X-Content-Type-Options: nosniff`; **`Referrer-Policy: no-referrer`** (a venue's site does not learn which page or filters led there); `Permissions-Policy: accelerometer=(), autoplay=(), camera=(), display-capture=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), midi=(), payment=(), publickey-credentials-get=(), usb=(), xr-spatial-tracking=()` until a feature needs one; `Cross-Origin-Opener-Policy: same-origin`; `Cross-Origin-Resource-Policy: same-origin`.
 - Local runs and CI use Caddy's internal certificate authority (`tls internal`) on `localhost`, so the headers are tested over HTTPS; the HSTS header is sent only by the production site block, so no developer's browser pins `localhost`.
 - Outbound links: `rel="noopener noreferrer nofollow"`, `target="_blank"`; only grounded URLs; the link text never hides a different domain.
-- Input: Pydantic models with `extra="forbid"`, strict types and the length limits of `core/config.py` on every field; request body size limit at Caddy and in FastAPI; the privacy check on every free-text field before anything is sent (2.6).
+- Input: Pydantic models with `extra="forbid"`, strict types and the length limits of `src/config.py` on every field; request body size limit at Caddy and in FastAPI; the privacy check on every free-text field before anything is sent (2.6).
 - Errors: fixed messages and an error type; no stack traces, URLs or tool errors that could hold a key (the Ticketmaster URL rule, THIRD_PARTY_TERMS rule 2).
 
 ### 7.3 Abuse and spend protection (OWASP LLM10)
@@ -326,7 +332,7 @@ the agent.
 
 | Risk | Control in this design |
 |---|---|
-| LLM01 Prompt injection (direct and through retrieved text or tool results) | Today's checks stay in `core/`; tool arguments validated by schemas; place fields only through `check_place_name`; human approval before every outside call; the family and other known values injected from state, never written by the model |
+| LLM01 Prompt injection (direct and through retrieved text or tool results) | Today's checks stay in `src/`; tool arguments validated by schemas; place fields only through `check_place_name`; human approval before every outside call; the family and other known values injected from state, never written by the model |
 | LLM02 Sensitive information disclosure | Privacy check on all free text; outside services get only place names, coordinates, country, dates and category; age groups only to the model (1.3) |
 | LLM05 Improper output handling | Answers as server-built blocks; Markdown sanitized (no raw HTML, no images, no `javascript:` links); only grounded URLs; React escapes text by default; Trusted Types in the CSP |
 | LLM06 Excessive agency | Tool allowlist; `TOOLS_ALWAYS_REVIEWED` (memory saves and the budget check); the decision endpoint accepts edits only to the fields the approval event listed, checked against the pause it names |
@@ -340,7 +346,7 @@ the agent.
 
 ### 7.6 Supply chain
 - pnpm with a committed lockfile; install scripts of dependencies off by default (pnpm 10) and allowed one by one; a minimum release age for new versions **[verify the pnpm setting name]**; Dependabot or Renovate; `pnpm audit` and `pip-audit` in CI.
-- A licence check in CI for every npm and Python dependency as an **allowlist**: 6.4's licences plus the owner's recorded decisions (T2.2, T2.3's `docs/THIRD_PARTY_LICENCES.md`); anything else fails, including LGPL, CC-BY or BlueOak. Packages whose decision is still open in T2.2 or T2.3 sit on a short pending list that the check reports on every run without failing, each line naming its ticket; a new dependency can never be added to it. A generated licences page in the app (the deployment checklist asks for one).
+- A licence check in CI for every npm and Python dependency as an **allowlist** of declared licences: 6.4's licences plus the owner's recorded decisions, read from a machine-readable list referenced from 6.4 (T2.3's `docs/THIRD_PARTY_LICENCES.md` takes it over once it exists); any other declared licence fails, including LGPL, CC-BY or BlueOak. A checker sees only what packages declare: bundled parts stay with T2.3's offline listing. Packages whose decision is still open in T2.2 or T2.3 sit on a short pending list that the check reports on every run without failing, each line naming its ticket; a new dependency can never be added to it. A generated licences page in the app (the deployment checklist asks for one).
 - An SBOM (CycloneDX) per release; the API image built from a pinned slim base, run as a non-root user with a read-only file system.
 - Python dependencies locked with hashes (`uv lock` or `pip-compile --generate-hashes`).
 
@@ -406,7 +412,7 @@ basics and React components (slice 1), TanStack Router and Query (slices 1-2), s
 | TanStack Start is young; its static mode may change | Prerendering is only for public pages; the fallback is a plain Vite SPA with a small prerender script |
 | Animation hurts performance or accessibility | Motion tokens with limits, `prefers-reduced-motion` honoured everywhere, animate only `transform` and `opacity`, performance budget in CI |
 | The look drifts towards "for children" (1.1, 5.4) | `DESIGN_SYSTEM.md` rules; legal-reviewer on every UI ticket; wording addressed to parents only |
-| Thread bridge between sync LangGraph and async SSE leaks or deadlocks | A bounded queue, a turn timeout, cancellation when the client disconnects; tests for each |
+| Thread bridge between sync LangGraph and async SSE leaks or deadlocks | The receive stream closed in `finally`, so a disconnect makes the progress callback drop out; the turn runs to its end and its result is read from the checkpoint (a thread cannot be cancelled); a turn timeout through `AGENT_RECURSION_LIMIT` and the outside calls' timeouts; a test with a client that disconnects mid-turn |
 | Two code bases double the review work | One monorepo, one CI, generated client, reviewers run on both parts |
 | Self-hosted fonts or illustrations without a clear licence | Owner decision per item under 6.4; illustrations made for the project or openly licensed with attribution only |
 | Scope grows before parity | Slices in order; nothing new until slice 8 except what the owner adds as tickets |
