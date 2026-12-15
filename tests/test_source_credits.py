@@ -199,7 +199,7 @@ def test_the_live_tools_and_the_credits_name_the_same_tools():
 
 def test_the_credit_strings_link_where_the_licences_ask():
     """AC5: Open-Meteo links to its site and CC BY 4.0, OSM to its copyright page; others stay."""
-    from src.tools.external import ATTRIBUTION_TICKETMASTER, TRANSITOUS_SOURCES_URL
+    from src.tools.external import ATTRIBUTION_TICKETMASTER, TRANSITOUS_CREDIT
     from views.chat import ATTRIBUTIONS
 
     assert ATTRIBUTIONS["get_weather_forecast"] == (
@@ -210,8 +210,9 @@ def test_the_credit_strings_link_where_the_licences_ask():
         "Data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL"
     )
     assert ATTRIBUTIONS["search_family_events"] == ATTRIBUTION_TICKETMASTER
-    assert ATTRIBUTIONS["find_train_connection"] == (
-        f"Journeys by [Transitous]({TRANSITOUS_SOURCES_URL}) and its data sources; street data "
+    # T5.3 widened the train credit to name the feeds; its OpenStreetMap link stays.
+    assert ATTRIBUTIONS["find_train_connection"] == TRANSITOUS_CREDIT
+    assert TRANSITOUS_CREDIT.endswith(
         "© [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) (ODbL)"
     )
     for url in (
@@ -297,6 +298,7 @@ def _parts(at: AppTest) -> list[str]:
 def test_every_answer_follows_the_footer_order_of_the_design_spec():
     """AC4: badge and warning, marker, answer, app's box, Sources, link note, details, feedback."""
     from views.chat import AI_BADGE, AI_WARNING, LINK_NOTE_ICON
+    from views.trip_plan import MONEY_HEADER
 
     at = AppTest.from_function(_footer_page, default_timeout=30).run()
     assert not at.exception
@@ -318,8 +320,9 @@ def test_every_answer_follows_the_footer_order_of_the_design_spec():
     for part, start in zip(parts, expected, strict=True):
         assert part.startswith(start[:60]), (part, start)
     assert 'data-ai-generated="true"' in at.get("html")[0].proto.body
-    assert at.info[0].icon == LINK_NOTE_ICON and "✅" not in at.info[0].value
-    assert "Calculated by the app" in at.markdown[3].value
+    # The link note is the last info: the trip plan box (T5.3) ends with its bahn.de note.
+    assert at.info[-1].icon == LINK_NOTE_ICON and "✅" not in at.info[-1].value
+    assert MONEY_HEADER in [c.value for c in at.caption]
     assert at.expander[0].label == "How this answer was made"
 
 

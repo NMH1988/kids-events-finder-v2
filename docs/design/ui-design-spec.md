@@ -97,7 +97,8 @@ exact caption colour are measured in the running app (T5.15).
   costs, budget, left) and an `st.progress` of known costs over the budget, capped at 100 % and left
   out when the budget is 0; the unknown costs as plain text (the labels are written by the model, so
   never a badge or Markdown; the mockup's yellow chips are an approximation); a blue `st.info` with the
-  bahn.de and DB Navigator sentence.
+  bahn.de and DB Navigator sentence, left out when the box shows only the weather (owner decision
+  2026-12-15, T5.3: such a box may be about GB or the US).
 - **Settings line and sidebar (T5.13, after T5.11):** under the AI notice, "Your next question uses"
   with badges built from fixed values only (country and city, each child's age group, day trip on or
   off, long-term memory on or off, approval mode) and "New conversation"; tab labels "Ask for ideas",
