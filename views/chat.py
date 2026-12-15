@@ -29,10 +29,10 @@ from src.llm import MissingAPIKeyError
 from src.privacy_check import json_depth
 from src.safe_text import short_hash
 from src.tools.external import (
-    ATTRIBUTION_GEOCODING,
-    ATTRIBUTION_OSM,
     ATTRIBUTION_TICKETMASTER,
-    ATTRIBUTION_WEATHER,
+    CC_BY_4_URL,
+    OPEN_METEO_URL,
+    OSM_COPYRIGHT_URL,
     TRANSITOUS_SOURCES_URL,
 )
 from src.tools.registry import RagSettings
@@ -62,15 +62,23 @@ TOOL_EXPLANATIONS = {
     "check_budget": "Adds up the costs inside the app. Fill in the amounts you know (entry fees, "
     "food); leave a cell empty if you don't know it yet.",
 }
-# Data source credits shown under an answer by the app whenever the tool was used (licence duty,
-# LEGAL_COMPLIANCE 6.3), so they never depend on the model mentioning them.
+# Data source credits shown under an answer by the app whenever the tool ran in the conversation
+# (licence duty, LEGAL_COMPLIANCE 6.3), so they never depend on the model mentioning them. Fixed
+# Markdown of the app's own: the links go where the licences ask (OpenStreetMap's copyright page;
+# Open-Meteo and the CC BY 4.0 licence, also for GeoNames; T5.5). Tool results keep the plain
+# `ATTRIBUTION_*` texts, so no credit link reaches the model or the grounding check's list.
 ATTRIBUTIONS = {
-    "find_nearby_places": ATTRIBUTION_OSM,
+    "find_nearby_places": f"Data © [OpenStreetMap contributors]({OSM_COPYRIGHT_URL}), ODbL",
     "search_family_events": ATTRIBUTION_TICKETMASTER,
-    "get_weather_forecast": ATTRIBUTION_WEATHER,
+    "get_weather_forecast": f"Weather data by [Open-Meteo.com]({OPEN_METEO_URL}) "
+    f"([CC BY 4.0]({CC_BY_4_URL}))",
     "find_train_connection": f"Journeys by [Transitous]({TRANSITOUS_SOURCES_URL}) and its data "
-    "sources; street data © OpenStreetMap contributors (ODbL)",
+    f"sources; street data © [OpenStreetMap contributors]({OSM_COPYRIGHT_URL}) (ODbL)",
 }
+# The geocoder's credit under an answer: `ATTRIBUTION_GEOCODING` with the licence linked.
+GEOCODING_CREDIT = (
+    f"Town lookup by Open-Meteo.com geocoding, GeoNames data ([CC BY 4.0]({CC_BY_4_URL}))"
+)
 # Tools that look up a town with the Open-Meteo geocoder (GeoNames data).
 GEOCODING_TOOLS = frozenset(
     {"find_nearby_places", "search_family_events", "get_weather_forecast", "find_train_connection"}
@@ -83,9 +91,11 @@ _MONEY = re.compile(
     r"|\d[,.][-–—](?!\s*\d)|\b\d+,\d{2}\b",
     re.IGNORECASE,
 )
-# Shown with every answer (AI Act Art. 50, LEGAL_COMPLIANCE 4.1). The hidden element is the
-# machine-readable marker: fixed text, no user or model content.
-AI_LABEL = "🤖 AI-generated answer: it can be wrong; check the official websites."
+# Shown with every answer (AI Act Art. 50, LEGAL_COMPLIANCE 4.1): a violet badge with the warning
+# under it as body text (T5.5). The hidden element is the machine-readable marker: fixed text, no
+# user or model content.
+AI_BADGE = "AI-generated"
+AI_WARNING = "This answer can be wrong; check the official websites."
 AI_MARKER_HTML = (
     '<span hidden data-ai-generated="true" data-generator="kids-events-finder" '
     'data-disclosure="EU AI Act Art. 50"></span>'
@@ -110,6 +120,8 @@ REPEATED_IDS_WARNING = (
     "The AI planned these steps in a way the app cannot check one by one. Please reject them; "
     "the AI will plan again."
 )
+# The link note's icon: a neutral Material Symbol shipped inside Streamlit (no ✅, T5.5).
+LINK_NOTE_ICON = ":material/link:"
 PROGRESS_TITLE = "Working on your question…"
 PROGRESS_DONE = "Done"
 
@@ -225,6 +237,7 @@ def _store_result(result: TurnResult, question: str, model: str) -> None:
             "question": question,
             "model": model,
             "tools": result.tools_used,
+            "sources": result.sources_used,
             "calculations": result.calculations,
             "grounding": result.grounding,
             "remembered": result.remembered,
@@ -293,14 +306,23 @@ def tools_that_ran(message: dict) -> list[dict]:
     return [t for t in message.get("tools") or [] if t.get("ran", True)]
 
 
-def _render_attributions(message: dict) -> None:
-    """Name the data sources of the live tools this answer used (set by the app, not the model)."""
-    # Only calls that ran: a rejected call reached no service, so it has nothing to credit.
-    used = {t["name"] for t in tools_that_ran(message)}
+def credit_lines(message: dict) -> list[str]:
+    """Return the credits for the live tools that ran so far in the answer's conversation."""
+    # Only calls that ran: a rejected call reached no service, so it has nothing to credit. The
+    # conversation's tools (`sources`, from the runner) cover data an answer reuses from an
+    # earlier turn; this turn's calls are added too, so a credit is never missing (T5.5).
+    used = {t.get("name") for t in tools_that_ran(message)} | set(message.get("sources") or ())
     lines = [text for name, text in ATTRIBUTIONS.items() if name in used]
     if used & GEOCODING_TOOLS:
-        lines.append(ATTRIBUTION_GEOCODING)
+        lines.append(GEOCODING_CREDIT)
+    return lines
+
+
+def _render_attributions(message: dict) -> None:
+    """Name the data sources of the live tools used so far (set by the app, not the model)."""
+    lines = credit_lines(message)
     if lines:
+        st.badge("Sources", color="gray")
         st.caption(" · ".join(lines))
 
 
@@ -336,17 +358,22 @@ def call_status(tool: dict) -> str:
     return "Ran" if tool.get("ran", True) else "Not run"
 
 
-def _render_details(message: dict) -> None:
-    """Show how an answer was made: tools, grounding check, tokens and time."""
+def _render_link_note(message: dict) -> None:
+    """Say what the grounding check found in the answer's links."""
     grounding = message.get("grounding") or {}
     removed, verified = grounding.get("removed", []), grounding.get("verified", [])
     if removed:
         st.warning(f"⚠️ {len(removed)} link(s) were not in any tool result and were removed.")
     elif verified:
-        st.caption(
-            f"✅ All {len(verified)} links come from tool results (official websites, maps, "
-            "OpenStreetMap, Ticketmaster); outside data, so check them before you go."
+        st.info(
+            f"All {len(verified)} links come from tool results (official websites, maps, "
+            "OpenStreetMap, Ticketmaster); outside data, so check them before you go.",
+            icon=LINK_NOTE_ICON,
         )
+
+
+def _render_details(message: dict) -> None:
+    """Show how an answer was made: tools, tokens and time."""
     with st.expander("How this answer was made"):
         tools = message.get("tools") or []
         if tools:
@@ -371,6 +398,21 @@ def _render_details(message: dict) -> None:
             f"{message.get('model')} · {tin} input / {tout} output tokens · "
             f"{message.get('seconds')} s"
         )
+
+
+def _render_answer(index: int, message: dict, settings: Settings) -> None:
+    """Draw one answer and its footer in the order of the design spec (T5.5)."""
+    st.badge(AI_BADGE, icon="🤖", color="violet")
+    st.markdown(AI_WARNING)
+    st.html(AI_MARKER_HTML)
+    # Answers passed the grounding check.
+    st.markdown(message["content"])
+    _render_calculations(message)
+    _render_attributions(message)
+    _render_remembered(message)
+    _render_link_note(message)
+    _render_details(message)
+    _render_feedback(index, message, settings)
 
 
 def _render_feedback(index: int, message: dict, settings: Settings) -> None:
@@ -803,18 +845,10 @@ def render_chat(settings: Settings) -> None:
     for i, message in enumerate(ss.history):
         with st.chat_message(message["role"]):
             if message["role"] == "assistant":
-                st.caption(AI_LABEL)
-                st.html(AI_MARKER_HTML)
-                # Answers passed the grounding check; the parent's own text is shown as plain text.
-                st.markdown(message["content"])
+                _render_answer(i, message, settings)
             else:
+                # The parent's own text is shown as plain text.
                 st.text(message["content"])
-            if message["role"] == "assistant":
-                _render_calculations(message)
-                _render_attributions(message)
-                _render_remembered(message)
-                _render_details(message)
-                _render_feedback(i, message, settings)
 
     if ss.pending:
         _render_approval(settings)
