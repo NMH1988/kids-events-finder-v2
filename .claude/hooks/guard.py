@@ -6,7 +6,8 @@ session and for every agent. It reads the call as JSON on stdin and exits 2 to r
 reason on stderr) or 0 to let it run. Standard library only. For the file tools the deny rules in
 `.claude/settings.json` and this hook are the block (it adds sibling checkouts, path forms and
 searches); for the shell this hook is only a tripwire, and for the legal reviewer it adds the URL
-allowlist.
+allowlist. The call is judged in a child process: one that is not judged within `JUDGE_TIMEOUT`
+seconds is refused, so no input can hold the hook past Claude Code's own timeout.
 """
 
 from __future__ import annotations
@@ -15,12 +16,17 @@ import json
 import os
 import posixpath
 import re
+import subprocess
 import sys
+import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
 REFUSED = 2
 ALLOWED = 0
+JUDGE_FLAG = "--judge"  # the child process that judges the call
+JUDGE_TIMEOUT = 5  # seconds; Claude Code's own timeout for the hook is 10
+PROBE_DEADLINE = 2  # seconds the probe loop may take before a pattern is refused
 
 FILE_TOOLS = {
     "Read": "file_path",
@@ -66,7 +72,7 @@ LEGAL_SHELL_NETWORK = re.compile(
     r"|(?<![a-z0-9_.-])(?:" + _INTERPRETERS + r")(?:\.exe)?(?:\s+-\S+)*?"
     r"\s+(?:-[a-z]*[ce]|--eval\b|/c\b|-command\b|-encodedcommand\b)"
     r"|(?<![a-z0-9_.-])node(?:\.exe)?(?:\s+-\S+)*?\s+(?:-[a-z]*[cep]|--eval\b|--print\b)"
-    r"|(?<![a-z0-9_.-])(?:gh|git)_[a-z0-9_]+="
+    r"|(?<![a-z0-9_.-])(?:gh|git)_[a-z0-9_]+"
     r"|" + _GIT + r"(?:push|pull|remote|clone|ls-remote|submodule|config|archive\s+--remote)\b"
     r"|" + _GIT + r"fetch\b(?!(?:\s+-q|\s+--quiet)*\s+origin\s+pull/\d+/head(?:\s+-q|\s+--quiet)*"
     r"(?:(?:\s+\d>|\s*>)&?\s*[a-z0-9/_.-]+){0,3}\s*(?:$|[;&|)\n]))"
@@ -154,26 +160,30 @@ KEY_DUMPS = [
     ),
     (re.compile(r"\bgh(?:\.exe)?\s+auth\s+(?:token|status)\b"), "printing a token"),
     (re.compile(r"--show-token\b"), "printing a token"),
-    (re.compile(r"\bgit(?:\.exe)?\s+credential\b"), "printing a token"),
 ]
 PR_CHECKOUTS = [
-    (re.compile(r"\bgh(?:\.exe)?\s+(?:pr\s+checkout|co)\b"), "checking out a PR"),
+    (
+        re.compile(r"\bgh(?:\.exe)?\s+(?:pr(?:\s+-\S+(?:\s+[^-\s]\S*)?)*\s+checkout|co)\b"),
+        "checking out a PR",
+    ),
     (re.compile(r"\bpull/[^\s:]+:"), "checking out a PR"),
 ]
 # Rules judged one command segment at a time (split at ; & | and newlines): every pattern of a
-# rule must occur in the same segment. Each search is linear, so a long command stays fast.
+# rule must occur in the same segment, and the cheap pattern comes first so the costly one runs
+# only on a segment that already has the cheap one.
 SEGMENT_RULES = [
+    ((re.compile(r"\bcredential\b"), re.compile(_GIT + r"credential\b")), "printing a token"),
     (
-        (re.compile(r"(?<![a-z0-9_.-])git_config_(?:count|parameters|key_\d+|value_\d+)\s*="),),
+        (re.compile(r"(?<![a-z0-9_.-])git_config_(?:count|parameters|key_\d+|value_\d+)\b"),),
         "a git setting that runs a program",
     ),
     (
         (
+            re.compile(r"fetch_head|\bpull/"),
             re.compile(
                 _GIT + r"(?:checkout|switch|worktree\s+add|reset|merge|rebase|cherry-pick|pull"
                 r"|branch|tag|restore|read-tree)\b"
             ),
-            re.compile(r"fetch_head|\bpull/"),
         ),
         "checking out a PR",
     ),
@@ -497,8 +507,12 @@ def pattern_problem(folded: str, basename_only: bool = False) -> str | None:
         depth = folded.count("/") + 2
         leads = [prefix + "x/" * level for prefix in ("", base) for level in range(depth)]
         candidates = [lead + probe for probe in PROBES for lead in leads]
-    if any(regex.fullmatch(candidate) for candidate in candidates):
-        return "a pattern that could reach a never-open path"
+    started = time.monotonic()
+    for candidate in candidates:
+        if regex.fullmatch(candidate):
+            return "a pattern that could reach a never-open path"
+        if time.monotonic() - started > PROBE_DEADLINE:
+            return "a pattern too long or complex for the guard to judge"
     return None
 
 
@@ -670,11 +684,44 @@ def project_dir() -> str:
     return os.environ.get("CLAUDE_PROJECT_DIR") or str(Path(__file__).resolve().parents[2])
 
 
-def main() -> int:
+def judge(payload: bytes) -> str | None:
+    """Judge one call from its JSON payload: the reason to refuse it, or None to allow it."""
+    try:
+        event = json.loads(payload.decode("utf-8"))
+        return check(event, project_dir(), str(Path.home()))
+    except Exception:  # fail closed: a call the hook cannot judge does not run
+        return "a call this hook cannot read"
+
+
+def judge_in_child(payload: bytes) -> str | None:
+    """Judge the call in a child process, refusing it if the child is not done in time."""
+    command = [sys.executable, "-I", "-S", str(Path(__file__).resolve()), JUDGE_FLAG]
+    try:
+        child = subprocess.run(
+            command, input=payload, capture_output=True, timeout=JUDGE_TIMEOUT, check=False
+        )
+    except subprocess.TimeoutExpired:  # run() kills the child before raising
+        return "a call too slow for the guard to judge"
+    except OSError:
+        return "a call this hook cannot read"
+    reason = child.stdout.decode("utf-8", "replace").strip()
+    if child.returncode == ALLOWED and not reason:
+        return None
+    if child.returncode == REFUSED and reason:
+        return reason
+    return "a call this hook cannot read"
+
+
+def main(argv: list[str]) -> int:
     """Read one PreToolUse call from stdin and exit 2 to refuse it, 0 to allow it."""
     try:
-        event = json.loads(sys.stdin.buffer.read().decode("utf-8"))
-        reason = check(event, project_dir(), str(Path.home()))
+        payload = sys.stdin.buffer.read()
+        if argv == [JUDGE_FLAG]:  # the child: print the reason only, the parent reports it
+            reason = judge(payload)
+            if reason:
+                sys.stdout.write(reason)
+            return REFUSED if reason else ALLOWED
+        reason = judge_in_child(payload)
     except Exception:  # fail closed: a call the hook cannot judge does not run
         reason = "a call this hook cannot read"
     if reason:
@@ -684,4 +731,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))
