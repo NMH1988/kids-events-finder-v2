@@ -95,7 +95,7 @@
 - **Open questions:** which Google terms apply to the links; before a public launch, decide whether to keep them (`docs/LEGAL_COMPLIANCE.md`, "Before a public deployment": coordinates from OpenStreetMap).
 
 ### Creative Commons (licence links)
-- **What we use:** links to the licence deeds https://creativecommons.org/licenses/by/4.0/ and https://creativecommons.org/licenses/by-sa/4.0/ in the data credits (the trip plan box's weather card and `TRANSITOUS_CREDIT`, T5.3), as the CC licences ask a credit to link the licence. Host: `creativecommons.org`. The parent opens them; the app sends no request and loads nothing from the host (`docs/LEGAL_COMPLIANCE.md` 3.4).
+- **What we use:** links to the licence deeds https://creativecommons.org/licenses/by/4.0/ and https://creativecommons.org/licenses/by-sa/4.0/ in the data credits (the Open-Meteo and GeoNames credits under every answer, T5.5; `WEATHER_CREDIT` also in the trip plan box's weather card and `TRANSITOUS_CREDIT`, T5.3), as the CC licences ask a credit to link the licence. Host: `creativecommons.org`. The parent opens them; the app sends no request and loads nothing from the host (`docs/LEGAL_COMPLIANCE.md` 3.4).
 - **What we send:** nothing.
 - **Terms:** none apply to linking to the licence deeds.
 
