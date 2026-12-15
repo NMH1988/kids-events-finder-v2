@@ -24,6 +24,7 @@ Keep the entry short and record what the code does not say: decisions, gotchas, 
 
 ## Entries
 
+- [2026-12-15 · T5.20 Answer cannot pass itself off as the trip plan box: ticket and criteria · PR pending (refs #14)](progress/2026-12-15-T5.20.md)
 - [2026-12-15 · T5.5 Source credits for data from earlier turns · PR #12 (closes #7)](progress/2026-12-15-T5.5.md)
 - [2026-12-15 · T6.1 v2 target architecture and slice 0 skeleton: ticket and criteria · PR #2 (refs #1)](progress/2026-12-15-T6.1.md)
 - [2026-11-28 · T2.3 Licences of bundled parts in every wheel: ticket and criteria · PR #59 (refs #58)](progress/2026-11-28-T2.3.md)
