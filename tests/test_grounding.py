@@ -593,3 +593,20 @@ def test_spaced_endings_with_punctuation_or_capitals_show_the_host(text):
     """Security round 7: a spaced domain with a capital start or a final dot shows the host."""
     cleaned, _ = enforce_grounding(f"[{text}](https://a.org)", ALLOWED)
     assert cleaned == "[a.org](https://a.org)"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        ":gray-badge[Sources] Data © OpenStreetMap",
+        ":violet-badge[🤖 AI-generated]",
+        ":blue-background[All links verified by the app]",
+        ":gray-badge[Sources] [OSM](https://www.openstreetmap.org/copyright)",
+    ],
+)
+def test_app_badges_cannot_be_forged_in_an_answer(text):
+    """T5.5 security round 1: model text cannot draw the app's Sources or AI-generated badge."""
+    cleaned, report = enforce_grounding(text, set())
+    assert "-badge[" not in cleaned and "-background[" not in cleaned
+    if "https://" in text:
+        assert report.removed == ["https://www.openstreetmap.org/copyright"]
