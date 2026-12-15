@@ -95,7 +95,11 @@ jobs:
           python -m pip freeze --exclude-editable > "$RUNNER_TEMP/requirements.txt"
           python -m venv "$RUNNER_TEMP/audit"
           "$RUNNER_TEMP/audit/bin/pip" install --quiet "pip-audit==${PIP_AUDIT_VERSION}"
-          "$RUNNER_TEMP/audit/bin/pip-audit" -r "$RUNNER_TEMP/requirements.txt" --no-deps --disable-pip --progress-spinner off
+          # Only the advisories the owner reviewed in data/audit_exceptions.json are skipped; the
+          # script fails when an exception's version or review date no longer holds.
+          python -m scripts.audit_exceptions > "$RUNNER_TEMP/audit-ignore.txt"
+          mapfile -t IGNORE < "$RUNNER_TEMP/audit-ignore.txt"
+          "$RUNNER_TEMP/audit/bin/pip-audit" -r "$RUNNER_TEMP/requirements.txt" --no-deps --disable-pip --progress-spinner off "${IGNORE[@]}"
 
       - name: Install Caddy (release binary, checksum verified)
         run: |

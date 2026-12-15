@@ -222,7 +222,7 @@ The users are parents, but the app handles data about children, who are speciall
   (question, reject reason, edited values, folded length) is enforced on the server, not only by
   the text box, so the privacy check stays fast. **v2 (T6.1):** request bodies on `/api` are
   limited to `config.API_MAX_BODY_BYTES` (64 KiB) both at Caddy (`request_body`) and in FastAPI
-  (`api/app/security/requests.py`); the API answers with fixed error types only.
+  (`api/app/security/requests.py`); the API answers with fixed error types only. Known vulnerabilities in Python packages fail CI (`pip-audit`), except the owner's reviewed exceptions in `data/audit_exceptions.json` (per package version, with the reason and a review date).
 - **2.10 No tracing, quiet logs.** No LangSmith or other third-party tracing, observability or
   error-reporting service (they would receive messages, age groups and trip settings): the tracing
   switches in `config.TRACING_ENV_OFF` are forced off in `src/llm.py`. Libraries that log request
