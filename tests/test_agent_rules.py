@@ -622,6 +622,10 @@ NODE_RULE_PHRASES = [
     "(owner decision 2026-12-15)",
     "Read the PR's CI results instead (`gh pr checks <n>`)",
     "say in the report which steps passed, failed or have not run yet",
+    "A step counts as passed only when the PR does not remove, skip or soften it",
+    "such a change is a finding of its own, and that step counts as not run",
+    "check that no test or script it loads starts a process",
+    "leave that test out (`--deselect`), take its result from CI and report it",
     "say that these checks are not known yet",
 ]
 LOCAL_RUNNERS = r"\b(pnpm|npx|npm|yarn|corepack|node|tsc|eslint|vite|vitest|playwright|caddy)\b"
@@ -629,7 +633,14 @@ PNPM_BYPASSES = [
     "`.npmrc`",
     "`.pnpmfile.cjs`",
     "a `pnpm` field in any `package.json`",
-    "a workspace package's own `preinstall`, `install`, `postinstall` or `prepare` script",
+    "a workspace package's own install-time script (`preinstall`, `install`, `postinstall`,"
+    " `preprepare`, `prepare`, `postprepare` or `pnpm:devPreinstall`, in the root `package.json`"
+    " too",
+    "any change to a `pnpm-workspace.yaml` setting other than `packages`",
+    "`neverBuiltDependencies`",
+    "`configDependencies`",
+    "`catalog` or `catalogs`",
+    "so none is exempt",
     "`patches/`",
     "`dangerouslyAllowAllBuilds`",
     "`onlyBuiltDependenciesFile`",
@@ -650,9 +661,9 @@ CODE_REVIEWER_V2 = [
     "`// @ts-nocheck` or a file-wide `/* eslint-disable */` only in generated files",
     "**Build settings.** A Vite config that sets `envPrefix` or `envDir`, calls `loadEnv` or has a"
     " `define` that reads `process.env`, or a committed `web/.env*` file, is a **Must fix**",
-    "a setting that only tightens or changes nothing that runs (such as `savePrefix`) is fine",
     "with a `setupFiles` entry in its config that makes `fetch`, `net.connect` and `tls.connect`"
-    " throw",
+    " throw (by assignment, not `vi.spyOn` or `vi.stubGlobal`",
+    "listed in every `projects` entry",
     SCAN_REPORTS_NO_MATCH + " **Must fix** (owner's rule 2)",
     "A one-line comment on every exported function and component",
     "Logic lives in `web/src/lib/` (or a script), not in components",
@@ -740,6 +751,31 @@ def test_node_rule_allows_no_local_command(name):
     assert "node_modules/" not in rule
     assert "&&" not in rule
     assert "you may run" not in rule.lower()
+
+
+RUNNER_COMMAND = (
+    r"(?:cd \S+ && )?(?:\w+= )*(?:node|npx|npm|yarn|corepack|pnpm|tsc|eslint|vite|vitest"
+    r"|playwright|caddy)\b \S"
+)
+NAMED_NOT_RUN = {"pnpm install", "pnpm audit", "pnpm licenses", "caddy validate"}
+
+
+@pytest.mark.parametrize("name", REVIEWERS)
+def test_no_reviewer_file_names_a_runner_command_to_run(name):
+    """Anywhere in a reviewer, a backticked web or Node command is one it must not run."""
+    spans = re.findall(r"`([^`\n]+)`", read(name))
+    commands = {span for span in spans if re.match(RUNNER_COMMAND, span)}
+    assert commands <= NAMED_NOT_RUN, commands - NAMED_NOT_RUN
+
+
+def test_security_reviewer_proves_web_attacks_by_reading_only():
+    """Step 3 proves attacks on the web parts by reading, with no Node.js and no browser."""
+    part = section(read("security-reviewer.md"), "## Step 3")
+    assert (
+        "prove attacks on `web/`, `packages/` and the `Caddyfile` by reading only (the TypeScript"
+        ' rule of "Run the checks"); run no Node.js, no TypeScript case and no browser.'
+    ) in part
+    assert "Vitest" not in part
 
 
 @pytest.mark.parametrize("name", ["code-reviewer.md", "security-reviewer.md"])
