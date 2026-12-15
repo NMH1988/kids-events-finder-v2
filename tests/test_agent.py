@@ -1724,8 +1724,9 @@ def _stop_turn(scenario: str, tools):
     elif scenario == "tool_error":
         steps = [_call("find_nearby_places", {"city": "Berlin"}, "p1")]
         graph, model = _graph(steps, [*tools, _raising_tool()])
-        with pytest.raises(RuntimeError):
+        with pytest.raises(RuntimeError) as raised:
             start_turn(graph, thread, QUESTION_MARKER, auto_approve=True, **CONTEXT)
+        assert type(raised.value) is RuntimeError  # the tool's error, not a named stop
     else:  # "timeout"
         graph, model = _graph(
             [_call("search_knowledge_base", {"query": "x"}, "k1"), _timeout()], tools
@@ -1996,8 +1997,9 @@ def test_a_new_pause_after_a_failed_review_waits_and_runs_only_its_own_call(
     thread = "t54-new-pause"
     first = start_turn(graph, thread, "weather?", **CONTEXT)
     edit = {"action": "edit", "tool_calls": [{"id": "w1", "args": {"city": "Bonn"}}]}
-    with pytest.raises(RuntimeError):
+    with pytest.raises(RuntimeError) as raised:
         resume_turn(graph, thread, edit, turn_start_index=first.start_index)
+    assert type(raised.value) is RuntimeError  # the review step's error, not a named stop
     second = start_turn(graph, thread, "and Hamburg?", **CONTEXT)
     assert second.status == "needs_approval" and second.pause_id != first.pause_id
     assert thread_waits(graph, thread) is True
@@ -2014,3 +2016,40 @@ def test_a_call_cut_by_a_stop_gets_no_source_credit(tools):
     model.responses[:] = [AIMessage("Fine.")]
     result = start_turn(graph, thread, "q2", **CONTEXT)
     assert "get_weather_forecast" not in result.sources_used
+
+
+def _raising_train_search():
+    """An outside train search that raises outside the tools' own error handling."""
+
+    def find_train_connection(origin: str, destination: str) -> str:
+        """Fake tool that fails."""
+        raise RuntimeError(STOP_MARKER)
+
+    return StructuredTool.from_function(find_train_connection)
+
+
+@pytest.mark.parametrize("scenario", ["cut_before_review", "failed_while_running"])
+def test_repair_notes_are_never_plan_money_or_link_data(tools, scenario):
+    """Security round 5: a repair note never feeds the trip plan box, the money or the links."""
+    from src.agent.runner import FAILED_STEP_NOTE, STOPPED_NOTE, calculations, trip_plan
+    from src.grounding import allowed_urls
+
+    if scenario == "cut_before_review":  # the weather call is cut before its review
+        graph, model, thread = _stop_turn("reject_then_limit_at_review", tools)
+        note, name = STOPPED_NOTE, "get_weather_forecast"
+    else:  # the train search raised while running
+        steps = [_call("find_train_connection", {"origin": "Bonn", "destination": "Köln"}, "t1")]
+        graph, model = _graph(steps, [*tools, _raising_train_search()])
+        thread = "t54-train-failed"
+        with pytest.raises(RuntimeError):
+            start_turn(graph, thread, "train?", auto_approve=True, **CONTEXT)
+        note, name = FAILED_STEP_NOTE, "find_train_connection"
+    model.responses[:] = [AIMessage("Fine.")]
+    start_turn(graph, thread, "q2", **CONTEXT)
+    stored = _stored(graph, thread)
+    notes = [m for m in stored if isinstance(m, ToolMessage) and m.name == name]
+    assert notes and json.loads(notes[-1].content) == {"error": note}
+    assert trip_plan(stored) == {}
+    assert calculations(stored) == {}
+    without_notes = [m for m in stored if m not in notes]
+    assert allowed_urls(stored) == allowed_urls(without_notes)  # the notes add no link
