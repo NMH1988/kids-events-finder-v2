@@ -140,7 +140,7 @@ PR_CHECKOUTS = [
 # Text sent on stdin through a quoted heredoc to a command that only stores it (a PR comment,
 # a PR or issue body, a commit message) is data, not a command: only its first line is judged.
 DATA_SINK = re.compile(
-    r"(?:gh\s+(?:pr|issue)\s+(?:comment|create|edit)|git\s+commit)\b[^\n<;&|`$()]*?"
+    r"(?:cd\s+['\"]?[A-Za-z0-9._/~:\\-]+['\"]?\s*&&\s*)?(?:gh\s+(?:pr|issue)\s+(?:comment|create|edit)|git\s+commit)\b[^\n<;&|`$()]*?"
     r"\s(?:--body-file|-F|--file)[ =]-\s*<<(-?)'([A-Za-z0-9_]+)'\s*",
 )
 # git check-ignore only reports whether a path is ignored; it never reads the file.

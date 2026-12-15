@@ -217,7 +217,8 @@ The users are parents, but the app handles data about children, who are speciall
   invite codes and rate limits protect the deployed app. Every length limit on the parent's text
   (question, reject reason, edited values, folded length) is enforced on the server, not only by
   the text box, so the privacy check stays fast.
-  In development (T1.7), Claude Code's file tools (Read, Edit, Write, NotebookEdit, Grep, Glob)
+  In development (T1.7), Claude Code's file tools (Read, Edit, Write, MultiEdit, NotebookEdit, Grep,
+  Glob)
   cannot open the key files or stored user data (`.streamlit/secrets.toml`, `.env`,
   `~/.streamlit/`, `data/feedback/`, `data/eval_runs/`, `data/memory/`, `chroma/`) in a session
   started in a checkout that carries `.claude/settings.json` and `.claude/hooks/guard.py` (branches
@@ -230,8 +231,8 @@ The users are parents, but the app handles data about children, who are speciall
   and the network commands the hook recognises in its shell, and relies on Claude Code naming the
   agent in each call. The hook also refuses `.env.*` files but `.env.example`, and any edit of
   `.claude/settings*.json` or `.claude/hooks/` (a shell command that names them and could write them
-  is refused too), so the block cannot be switched off from inside a session; the owner changes
-  them by hand. A hard link to a key file is not seen. The hook needs a `python` on the
+  is refused too), so the file tools cannot switch the block off; in the shell this is a tripwire
+  too. The owner changes them by hand. A hard link to a key file is not seen. The hook needs a `python` on the
   `PATH`; the settings ask Claude Code to refuse the call when the hook cannot run (not yet tried
   live).
 - **2.10 No tracing, quiet logs.** No LangSmith or other third-party tracing, observability or
@@ -418,7 +419,10 @@ Capstone demo with synthetic data.
 - [ ] Development tools (owner decision 2026-12-15, T1.7): a development AI tool (Claude Code,
       run by Anthropic) receives whatever it reads, so real feedback, memory or other personal data
       stays off the development machines, or the tool is added to the processor register with a DPA
-      first; decide with the Datenschutzberater. The T1.7 block keeps Claude Code's file tools away
+      first; the tool also sends what commands print and what is pasted into it, to a provider
+      in the US, so the transfer needs its own basis (Art. 44 ff.: the EU-US Data Privacy
+      Framework or SCCs), and a DPA may come only with a commercial plan; decide with the
+      Datenschutzberater. The T1.7 block keeps Claude Code's file tools away
       from the stored data, but its shell check is only a tripwire (2.9).
 - [ ] Lawyer / Datenschutzberater: DPIA needed for activity variety (and § 38 BDSG)? Impressum
       without the home address? Consent withdrawal for shared feedback? Web Push services as

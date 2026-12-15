@@ -479,7 +479,25 @@ LEGAL_SHELL_REFUSED = [
     "git fetch https://example.com/x.git",
     "git remote add x https://example.com/x.git",
 ]
+
+
+def legal_licence_listing() -> str:
+    """Return the legal reviewer's licence-listing command exactly as its file writes it."""
+    text = (ROOT / ".claude" / "agents" / "legal-reviewer.md").read_text(encoding="utf-8")
+    start = text.index(".venv/Scripts/python.exe -I -B - <<'PY'")
+    return text[start : text.index("\nPY\n", start) + 3]
+
+
+ROUND_QUERY = (
+    'gh pr view 11 --json comments --jq \'[.comments[] | select(.author.login == "NMH1988")'
+    ' | .body | select(startswith("**legal-reviewer**")) | (split("\\n")[0]'
+    ' | capture("(round|run) (?<n>[0-9]+)")? | .n | tonumber)] | (max // 0) + 1\''
+)
 LEGAL_SHELL_ALLOWED = [
+    legal_licence_listing(),
+    ROUND_QUERY,
+    "cd ../kids-t1.7 && gh pr comment 11 --body-file - <<'LEGAL_EOF_0f0f0f0f'\nNever opened"
+    " data/feedback/ or `.env`.\nLEGAL_EOF_0f0f0f0f",
     "git fetch origin pull/11/head",
     "gh pr view 11 --json comments,isCrossRepository,author",
     "gh pr checks 11",
