@@ -434,15 +434,17 @@ basics and React components (slice 1), TanStack Router and Query (slices 1-2), s
 | D9 | Vector store in phase 2 | Keep embedded Chroma until there is a reason to move (pgvector would put the index in the same database) |
 | D10 | Native app | Not before the PWA has users; then Expo in the same monorepo |
 
-### Open questions from review round 1 (2026-12-15)
+### Questions from review round 1 (2026-12-15)
 
-| # | Question | Recommendation |
+**Accepted by the owner on 2026-12-15: all five recommendations below, as written** (Q5 became T6.2).
+
+| # | Question | Recommendation (accepted 2026-12-15) |
 |---|---|---|
 | Q1 | Does 6.4 cover CI tool binaries (Playwright browsers, Caddy, Node.js)? | Yes for what is installed: install only Chromium for Playwright, record each tool's licence and source in the PR; they are never shipped to parents |
 | Q2 | Does the Capstone repository stay public? | Yes: its code still calls Transitous, which the register allows only while the code is public |
 | Q3 | Age groups in a shareable Places URL (`?age=3-5`) | Keep them: sharing a link is the parent's own choice, and the access logs never record query strings (6.4) |
 | Q4 | The accent `#C43D2B` is close to red, and the approved spec says "no alarm colours" | Keep coral for actions and focus only, never for states or warnings; or shift it towards orange in slice 1 if the owner prefers |
-| Q5 | The reviewer agents know ruff and pytest, not TypeScript, pnpm or Caddy | A ticket of its own before T6.1's review, with its own `security-reviewer` run (a change to `.claude/agents/`) |
+| Q5 | The reviewer agents know ruff and pytest, not TypeScript, pnpm or Caddy | A ticket of its own before T6.1's review, with its own `security-reviewer` run (a change to `.claude/agents/`): T6.2 |
 
 ## 14. Sources (accessed 2026-12-15)
 
