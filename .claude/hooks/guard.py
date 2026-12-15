@@ -1,10 +1,12 @@
 """PreToolUse hook: refuse never-open paths, key dumps, PR checkouts and off-list fetches (T1.7).
 
-Claude Code runs this file with `python -I` before every Read, Edit, Write, NotebookEdit, Grep,
-Glob, Bash, PowerShell and WebFetch call in this repository, for the main session and for every
-agent. It reads the call as JSON on stdin and exits 2 to refuse it (the reason on stderr) or 0
-to let it run. Standard library only. The deny rules in `.claude/settings.json` are the block;
-this hook adds what they cannot say (sibling checkouts, searches, shell commands, URLs).
+Claude Code runs this file with `python -I -S` before every Read, Edit, Write, MultiEdit,
+NotebookEdit, Grep, Glob, Bash, PowerShell and WebFetch call in this repository, for the main
+session and for every agent. It reads the call as JSON on stdin and exits 2 to refuse it (the
+reason on stderr) or 0 to let it run. Standard library only. For the file tools the deny rules in
+`.claude/settings.json` and this hook are the block (it adds sibling checkouts, path forms and
+searches); for the shell this hook is only a tripwire, and for the legal reviewer it adds the URL
+allowlist.
 """
 
 from __future__ import annotations
@@ -53,13 +55,17 @@ EUR_LEX_QUERY = re.compile(r"uri=CELEX:[0-9A-Z()]+")
 PYPI_PATH = re.compile(r"/pypi/[A-Za-z0-9._-]+/json")
 # Shell commands that reach the network other than through git and gh's PR commands: the legal
 # reviewer may not run them, so its allowlist cannot be bypassed through the shell.
+_GIT = r"\bgit(?:\s+-[a-z]\s+\S+|\s+--\S+)*\s+"
 LEGAL_SHELL_NETWORK = re.compile(
-    r"(?:^|[;&|(`\n]|\$\()\s*(?:curl|wget|iwr|irm|invoke-webrequest|invoke-restmethod"
-    r"|start-bitstransfer|certutil|bitsadmin|nc|ncat|netcat|telnet|ssh|scp|sftp|ftp|rsync|socat"
-    r"|nslookup|dig)\b"
+    r"(?:^|[;&|(`\n]|\$\()\s*(?:[^\s;&|]*/)?(?:curl|wget|iwr|irm|invoke-webrequest"
+    r"|invoke-restmethod|start-bitstransfer|certutil|bitsadmin|nc|ncat|netcat|telnet|ssh|scp|sftp"
+    r"|ftp|rsync|socat|nslookup|dig)(?:\.exe)?\b"
+    r"|(?:^|[;&|(`\n]|\$\()\s*(?:[^\s;&|]*/)?(?:python3?|py|node|deno|perl|ruby|php|powershell"
+    r"|pwsh|cmd)(?:\.exe)?(?:\s+-[^\s]+)*\s+[-/](?:c|e|command|encodedcommand|ec)\b"
     r"|\bgh\s+(?:gist|api|release|repo|secret|variable|workflow|run|browse)\b"
-    r"|\bgit\s+(?:push|remote|clone|ls-remote|submodule)\b"
-    r"|\bgit\s+fetch\b(?![^;&|\n]*\borigin\s+pull/\d+/head\b)"
+    r"|\bgh\b[^;&|\n]*\s(?:-r|--repo)(?:[\s=]|$)"
+    r"|" + _GIT + r"(?:push|pull|remote|clone|ls-remote|submodule|archive\s+--remote)\b"
+    r"|" + _GIT + r"fetch\b(?!\s+origin\s+pull/\d+/head\s*(?:$|[;&|)\n]))"
     r"|-m\s+http\.server"
 )
 
@@ -83,7 +89,6 @@ SHORT_NAME = re.compile(r"~\d")
 GLOB_CHARS = re.compile(r"[*?\[\]{}]")
 _START = r"(?:^|[;&|(`\n]|\$\()\s*"
 _END = r"\s*(?:$|[;&|)>`\n])"
-_GIT = r"\bgit(?:\s+-[a-z]\s+\S+|\s+--\S+)*\s+"
 # A bare "chroma" counts only as an argument of a command that lists or reads files.
 SHELL_CHROMA = [
     (
@@ -139,13 +144,16 @@ PR_CHECKOUTS = [
 ]
 # Text sent on stdin through a quoted heredoc to a command that only stores it (a PR comment,
 # a PR or issue body, a commit message) is data, not a command: only its first line is judged.
+_WORD = r"(?:[^\s<>;&|`$()'\"#\\]|'[^'\n]*'|\"[^\"\n`$\\]*\")"
 DATA_SINK = re.compile(
-    r"(?:cd\s+['\"]?[A-Za-z0-9._/~:\\-]+['\"]?\s*&&\s*)?(?:gh\s+(?:pr|issue)\s+(?:comment|create|edit)|git\s+commit)\b[^\n<;&|`$()]*?"
-    r"\s(?:--body-file|-F|--file)[ =]-\s*<<(-?)'([A-Za-z0-9_]+)'\s*",
+    r"(?:cd\s+(?:'[^'\n]*'|\"[^\"\n`$\\]*\"|[A-Za-z0-9._/~:-]+)\s*&&\s*)?"
+    r"(?:gh\s+(?:pr|issue)\s+(?:comment|create|edit)|git\s+commit)"
+    r"(?:\s+" + _WORD + r"+)*?"
+    r"\s+(?:--body-file|-F|--file)[ =]-\s*<<(-?)'([A-Za-z0-9_]+)'\s*",
 )
 # git check-ignore only reports whether a path is ignored; it never reads the file.
 CHECK_IGNORE = re.compile(
-    r"git\s+check-ignore(?:\s+-{1,2}[a-z-]+)*(?:\s+['\"]?[A-Za-z0-9._/~-]+['\"]?)+"
+    r"git[ \t]+check-ignore(?:[ \t]+-{1,2}[a-z-]+)*(?:[ \t]+[A-Za-z0-9._/~-]+)+"
 )
 _PATH_ERRORS = (OSError, ValueError)
 # A shell command that names the settings or this hook and could change them.
@@ -297,37 +305,103 @@ def check_search(tool_input: dict, tool: str, cwd: str, home: str, project: str)
         return f"never-open path ({label})"
     if PARENT.search(folded):
         return "a search outside the project folder"
-    problem = pattern_problem(folded)
-    if problem:
-        return problem
+    prefix = ""
     if _is_absolute(folded) or folded.startswith("~"):
-        if path_problem(folded):
-            return path_problem(folded)
+        problem = path_problem(folded)
+        if problem:
+            return problem
         fixed = GLOB_CHARS.split(folded, maxsplit=1)[0]
         directory = fixed if fixed.endswith("/") else fixed.rsplit("/", 1)[0] + "/"
         absolute = canonical(directory, cwd, home)
         if len(absolute) < len(project_parts) or absolute[: len(project_parts)] != project_parts:
             return "a search outside the project folder"
-    return None
+        if folded.startswith("~"):
+            folded = _fold(home) + folded[1:]
+        root = folded.split("/", 1)[0]
+        prefix = (root + "/" if root else "/") + "/".join(project_parts[1 if root else 0 :]) + "/"
+    basename_only = tool == "Grep" and "/" not in folded
+    if parts[-1:] == ["data"] and not basename_only:
+        folded = "data/" + folded
+    return pattern_problem(folded, prefix, basename_only)
 
 
-def pattern_problem(folded: str) -> str | None:
-    """Refuse wildcards that could stand for a never-open name in a Grep glob or Glob pattern."""
-    if folded.startswith(("{", "[")):
-        return "a pattern that could reach a never-open path"
-    segments = folded.split("/")
-    for index, segment in enumerate(segments):
-        if not GLOB_CHARS.search(segment) or segment == "**":
+# Paths a search pattern is tried against; a wildcard may match a leading dot.
+PROBES = (
+    ".streamlit/secrets.toml",
+    ".streamlit/x",
+    ".env",
+    ".env.local",
+    "data/feedback/x",
+    "data/eval_runs/x",
+    "data/memory/x",
+    "chroma/x",
+)
+KEY_NAMES = ("secrets.toml", ".env", ".env.local")
+
+
+def _glob_regex(pattern: str) -> re.Pattern[str] | None:
+    """Translate a glob into a regex whose wildcards also match a leading dot, or None."""
+    out, i = [], 0
+    while i < len(pattern):
+        char = pattern[i]
+        if pattern.startswith("**/", i):
+            out.append("(?:.*/)?")
+            i += 3
             continue
-        after_data = index > 0 and segments[index - 1] == "data"
-        if segment.startswith((".", "[", "{", "chrom", "secret")) or after_data:
-            return "a pattern that could reach a never-open path"
+        if pattern.startswith("**", i):
+            out.append(".*")
+            i += 2
+            continue
+        if char == "*":
+            out.append("[^/]*")
+        elif char == "?":
+            out.append("[^/]")
+        elif char == "[":
+            end = pattern.find("]", i + 2)
+            if end < 0:
+                return None
+            body = pattern[i + 1 : end]
+            body = "^" + body[1:] if body.startswith("!") else body
+            out.append("[" + body.replace("\\", "\\\\") + "]")
+            i = end + 1
+            continue
+        elif char == "{":
+            end = pattern.find("}", i)
+            if end < 0:
+                return None
+            options = pattern[i + 1 : end].split(",")
+            out.append("(?:" + "|".join(re.escape(o) for o in options) + ")")
+            i = end + 1
+            continue
+        else:
+            out.append(re.escape(char))
+        i += 1
+    try:
+        return re.compile("".join(out))
+    except re.error:
+        return None
+
+
+def pattern_problem(folded: str, prefix: str = "", basename_only: bool = False) -> str | None:
+    """Refuse a Grep glob or Glob pattern that matches a never-open path or uses short names."""
+    if any(SHORT_NAME.search(segment) for segment in folded.split("/")):
+        return "a short (8.3) file name"
+    regex = _glob_regex(folded)
+    if regex is None:
+        return "a pattern that could reach a never-open path"
+    if basename_only:
+        candidates = [*KEY_NAMES, "x"]
+    else:
+        nested = [lead + probe for probe in PROBES for lead in ("", "x/", "x/y/")]
+        candidates = [prefix + path for path in nested]
+    if any(regex.fullmatch(candidate) for candidate in candidates):
+        return "a pattern that could reach a never-open path"
     return None
 
 
 def shell_to_check(command: str) -> str:
     """Return what the shell rules judge: the command, or only the first line of a data heredoc."""
-    if CHECK_IGNORE.fullmatch(command.strip()):
+    if "\n" not in command.strip() and CHECK_IGNORE.fullmatch(command.strip()):
         return ""
     lines = command.split("\n")
     head = DATA_SINK.fullmatch(lines[0].strip())
@@ -389,9 +463,8 @@ def check(event: dict, project: str, home: str) -> str | None:
         return check_search(tool_input, tool, cwd, home, project)
     if tool in SHELL_TOOLS:
         command = str(tool_input.get("command") or "")
-        if event.get("agent_type") == LEGAL_REVIEWER and LEGAL_SHELL_NETWORK.search(
-            shell_to_check(command).lower()
-        ):
+        bare = re.sub(r"[\"'\\]", "", shell_to_check(command).lower())
+        if event.get("agent_type") == LEGAL_REVIEWER and LEGAL_SHELL_NETWORK.search(bare):
             return "a network command the legal reviewer may not run"
         return check_shell(command)
     if tool == "WebFetch" and event.get("agent_type") == LEGAL_REVIEWER:

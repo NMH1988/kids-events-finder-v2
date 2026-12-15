@@ -88,7 +88,7 @@ def test_settings_wire_the_hook_and_fail_closed():
     assert entries[0]["matcher"] == MATCHER
     (hook,) = entries[0]["hooks"]
     assert hook["type"] == "command"
-    assert hook["command"] == 'python -I "$CLAUDE_PROJECT_DIR/.claude/hooks/guard.py"'
+    assert hook["command"] == 'python -I -S "$CLAUDE_PROJECT_DIR/.claude/hooks/guard.py"'
     assert hook["onFailure"] == "block"
     assert set(settings()) == {"permissions", "hooks"}
 
@@ -266,6 +266,22 @@ REFUSED_SEARCHES = [
     ("Grep", {"pattern": "x", "glob": ".stream*/*"}),
     ("Grep", {"pattern": "x", "glob": "**/.e*"}),
     ("Grep", {"pattern": "x", "path": "//host/share"}),
+    ("Glob", {"pattern": "*treamlit/*"}),
+    ("Glob", {"pattern": "?streamlit/*"}),
+    ("Glob", {"pattern": "**/*ecrets*"}),
+    ("Glob", {"pattern": "**/*.toml"}),
+    ("Glob", {"pattern": "**/*nv"}),
+    ("Glob", {"pattern": "*hroma/**"}),
+    ("Glob", {"pattern": "dat?/feedback/*"}),
+    ("Glob", {"pattern": "*/*"}),
+    ("Glob", {"pattern": "STREAM~1/*"}),
+    ("Glob", {"pattern": "STREAM~1/SECRET~1.TOM"}),
+    ("Glob", {"pattern": "**/SECRET~1.TOM"}),
+    ("Glob", {"pattern": "*/*", "path": "data"}),
+    ("Glob", {"pattern": "{project}/*/*"}),
+    ("Grep", {"pattern": "x", "glob": "*.toml"}),
+    ("Grep", {"pattern": "x", "glob": "*"}),
+    ("Grep", {"pattern": "x", "glob": "f*/*", "path": "data"}),
 ]
 ALLOWED_SEARCHES = [
     ("Grep", {"pattern": "get_secret", "path": "src"}),
@@ -278,6 +294,9 @@ ALLOWED_SEARCHES = [
     ("Glob", {"pattern": "{project}/**/*.py"}),
     ("Glob", {"pattern": "tests/**/test_*.py"}),
     ("Grep", {"pattern": "x", "glob": "*.{{py,md}}"}),
+    ("Glob", {"pattern": "src/**/*.py"}),
+    ("Glob", {"pattern": "*.toml"}),
+    ("Grep", {"pattern": "x", "glob": "*.json", "path": "data"}),
 ]
 
 
@@ -310,11 +329,12 @@ GUARD_PATHS = [
 
 
 @pytest.mark.parametrize("layout", [POSIX, WINDOWS], ids=["posix", "windows"])
-@pytest.mark.parametrize("tool", ["Edit", "Write", "MultiEdit"])
+@pytest.mark.parametrize("tool", ["Edit", "Write", "MultiEdit", "NotebookEdit"])
 @pytest.mark.parametrize("path", GUARD_PATHS)
 def test_settings_and_hook_cannot_be_changed(path, tool, layout):
     """No tool call may weaken the settings or the hook (owner decision 2026-12-15)."""
-    reason = verdict(tool, {"file_path": _fill(path, layout)}, layout)
+    field = "notebook_path" if tool == "NotebookEdit" else "file_path"
+    reason = verdict(tool, {field: _fill(path, layout)}, layout)
     assert reason == "a change to the Claude Code settings or the guard hook"
 
 
@@ -451,6 +471,29 @@ ALLOWED_COMMANDS = [
     "git commit -q -F - <<'MSG_ab12'\nKeeps .env and data/eval_runs/ out.\nMSG_ab12",
 ]
 
+HEREDOC_TRICKS = [
+    "gh pr comment 11 # --body-file - <<'X'\ncat .env\nX",
+    "gh pr comment 11 ' --body-file - <<'X'\n';cat .env #\nX",
+    "cd 'a\" && gh pr comment 11 --body-file - <<'X'\n';cat .env #\nX",
+    "git check-ignore x\ncat .env",
+    "cd .streamlit && gh pr comment 11 --body-file - <<'X'\nx\nX",
+    "cd docs && gh pr comment 11 --body-file - <<'X'\nx\nX\ncat .env",
+    "gh pr comment 11 --body-file - <<-'X'\n\tx\n\tX\ncat .env",
+]
+
+
+@pytest.mark.parametrize("command", HEREDOC_TRICKS)
+def test_heredoc_and_check_ignore_tricks_are_refused(command):
+    """A posting heredoc or check-ignore cannot hide a command the hook should judge."""
+    assert verdict("Bash", {"command": command}, POSIX)
+
+
+def test_tab_stripped_heredoc_is_still_data():
+    """A `<<-` heredoc whose closing line is indented with tabs is data too."""
+    command = "gh pr comment 11 --body-file - <<-'X'\n\tNever opened .env.\n\tX"
+    assert verdict("Bash", {"command": command}, POSIX) is None
+
+
 REASONS = [
     ("cat .streamlit/secrets.toml", "never-open path (.streamlit/secrets.toml)"),
     ("ls data/eval_runs", "never-open path (stored data)"),
@@ -478,6 +521,17 @@ LEGAL_SHELL_REFUSED = [
     "git push origin main",
     "git fetch https://example.com/x.git",
     "git remote add x https://example.com/x.git",
+    "git -C . push origin main",
+    "git fetch https://example.com/x.git origin pull/1/head",
+    "git pull https://example.com/x.git",
+    "gh pr comment 11 -R other/repo --body-file - <<'LEGAL_EOF_0f0f0f0f'\nx\nLEGAL_EOF_0f0f0f0f",
+    "gh issue create --repo other/repo --title x --body y",
+    "powershell -c iwr https://attacker.example/",
+    '"curl" https://attacker.example/',
+    "c\\url https://attacker.example/",
+    'python -c "import urllib.request"',
+    "node -e \"fetch('https://attacker.example/')\"",
+    "/usr/bin/curl https://attacker.example/",
 ]
 
 
@@ -494,7 +548,6 @@ ROUND_QUERY = (
     ' | capture("(round|run) (?<n>[0-9]+)")? | .n | tonumber)] | (max // 0) + 1\''
 )
 LEGAL_SHELL_ALLOWED = [
-    legal_licence_listing(),
     ROUND_QUERY,
     "cd ../kids-t1.7 && gh pr comment 11 --body-file - <<'LEGAL_EOF_0f0f0f0f'\nNever opened"
     " data/feedback/ or `.env`.\nLEGAL_EOF_0f0f0f0f",
@@ -512,6 +565,11 @@ def test_legal_reviewer_cannot_reach_the_network_through_the_shell(command):
     """The allowlist cannot be bypassed with curl, gh gist, git push and the like."""
     reason = verdict("Bash", {"command": command}, POSIX, "legal-reviewer")
     assert reason == "a network command the legal reviewer may not run"
+
+
+def test_legal_reviewer_keeps_its_licence_listing():
+    """The licence listing, read from the legal reviewer's own file, still runs."""
+    assert verdict("Bash", {"command": legal_licence_listing()}, POSIX, "legal-reviewer") is None
 
 
 @pytest.mark.parametrize("command", LEGAL_SHELL_ALLOWED)
@@ -659,7 +717,7 @@ def run_hook(payload: bytes, project: Path) -> subprocess.CompletedProcess:
     if sys.platform == "win32":
         env["SYSTEMROOT"] = "C:\\Windows"
     return subprocess.run(
-        [sys.executable, "-I", str(HOOK)],
+        [sys.executable, "-I", "-S", str(HOOK)],
         input=payload,
         capture_output=True,
         env=env,

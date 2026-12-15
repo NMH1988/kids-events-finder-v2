@@ -27,7 +27,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python -I \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard.py\"",
+            "command": "python -I -S \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard.py\"",
             "timeout": 10,
             "onFailure": "block"
           }
