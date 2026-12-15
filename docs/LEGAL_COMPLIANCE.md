@@ -352,12 +352,6 @@ Affiliate links are **off** in the Capstone version. Before they are switched on
   changed model updates that row in the same PR); data sets follow 6.3. Any GPL/AGPL/SSPL, "non-commercial"
   or unclear licence needs the owner's decision first. Check the licence when adding or upgrading a
   dependency in `pyproject.toml`.
-  **Fonts inside Streamlit (owner decision 2026-11-25, T1.10):** the fonts shipped inside the
-  Streamlit package, used as Streamlit ships them (Source Sans, Source Serif and Source Code, and
-  the KaTeX fonts for formulas, under the SIL OFL 1.1; the Material Symbols icons under
-  Apache-2.0), are accepted as part of that dependency. Any other font, including another OFL font, is still an owner
-  decision first. (Licences from the model's knowledge; the owner checks the font projects'
-  licence files by hand, since the Streamlit wheel ships no notice for them.)
   **Licence records of numpy, pillow and regex (owner decisions 2026-12-15, T2.2).** These three
   indirect dependencies declare licence expressions that are not on the list above word for word,
   and their wheels bundle parts that the expressions do not name. The records below cover only the
@@ -528,6 +522,13 @@ Affiliate links are **off** in the Capstone version. Before they are switched on
     accepted with its parts (owner decision 2026-12-15, after the CNRI text was read and matched the
     summary first drafted from the model's knowledge); Secret Labs' notice is recorded, and the
     lawyer is asked about it before any copy is given to anyone.
+
+  **Fonts inside Streamlit (owner decision 2026-11-25, T1.10):** the fonts shipped inside the
+  Streamlit package, used as Streamlit ships them (Source Sans, Source Serif and Source Code, and
+  the KaTeX fonts for formulas, under the SIL OFL 1.1; the Material Symbols icons under
+  Apache-2.0), are accepted as part of that dependency. Any other font, including another OFL font, is still an owner
+  decision first. (Licences from the model's knowledge; the owner checks the font projects'
+  licence files by hand, since the Streamlit wheel ships no notice for them.)
 - **6.5 Brand.** Before choosing a public app name, check DPMA and EUIPO for existing trademarks.
 
 ## 7. Consumer and business duties (owner, before public launch or income)
