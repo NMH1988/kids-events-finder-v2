@@ -53,10 +53,17 @@ export async function waitForStatus(path: string, status: number, timeoutMs = 30
   }
 }
 
-/** Stop a process and wait for it to exit. */
+/** True once the process has ended, by its own exit or by a signal (then exitCode stays null). */
+export function hasExited(process: ChildProcess): boolean {
+  return process.exitCode !== null || process.signalCode !== null;
+}
+
+/** Stop a process and wait for it to exit; safe to call again, and forced after five seconds. */
 export async function stop(server: Server | undefined): Promise<void> {
-  if (!server || server.process.exitCode !== null) return;
+  if (!server || hasExited(server.process)) return;
   const exited = new Promise((resolve) => server.process.once("exit", resolve));
   server.process.kill();
+  const timer = setTimeout(() => server.process.kill("SIGKILL"), 5_000);
   await exited;
+  clearTimeout(timer);
 }
