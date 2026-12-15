@@ -171,5 +171,11 @@ Accepted by the owner on 2026-12-15:
 - D5: Nunito and Inter, self-hosted (subsets and licence files checked in the ticket that adds them).
 
 Still open:
-- Who draws the illustrations and Rive animations (the owner, a commissioned illustrator with a
-  written transfer of rights, or openly licensed sets with attribution), recorded under 6.1 and 6.4.
+- Who draws the illustrations and Rive animations: the owner, a commissioned illustrator with a
+  written grant of exclusive usage rights covering editing, every medium (web, PWA, native app)
+  and sublicensing, the contract checked by a lawyer (copyright itself cannot be transferred
+  under § 29 UrhG, only usage rights granted, § 31), or openly licensed sets with attribution;
+  recorded under 6.1 and 6.4. Rive's terms on exported files are read by hand first, and its
+  runtime's WASM file is self-hosted (3.4).
+- Q4 in `TARGET_ARCHITECTURE.md`: the coral accent stays for actions and focus only, never for
+  states or warnings, unless the owner prefers a shift towards orange.

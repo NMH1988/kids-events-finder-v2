@@ -5,9 +5,9 @@
 > It rebuilds the interface as a TypeScript front end on a FastAPI back end:
 > [docs/TARGET_ARCHITECTURE.md](docs/TARGET_ARCHITECTURE.md) and
 > [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md), decisions accepted by the owner on 2026-12-15;
-> the work is Epic 6 in [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md). Until slice 0
-> (T6.1) is done, everything below describes the Streamlit app, which keeps running until the
-> switch.
+> the work is Epic 6 in [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md). Everything
+> below describes the Streamlit app, which keeps running until the switch in slice 8; each slice
+> adds its own part here.
 
 [![CI](https://github.com/NMH1988/kids-events-finder/actions/workflows/ci.yml/badge.svg)](https://github.com/NMH1988/kids-events-finder/actions/workflows/ci.yml)
 

@@ -4,9 +4,10 @@
 D1-D10 (section 13) the same day. Nothing is built. The Capstone is finished (owner, 2026-12-15), so
 there is no deadline; the work goes ahead as tickets through the QRSPI workflow, each with acceptance criteria the owner
 approves, and the items marked **[verify]** are checked in the ticket that adopts them. Until a
-ticket builds a part, the Capstone repository
-(`../kids-events-finder`) and its `CLAUDE.md`, `docs/LEGAL_COMPLIANCE.md` and
-`docs/THIRD_PARTY_TERMS.md` describe the product and win where this document differs.
+ticket builds a part, this repository's own `CLAUDE.md`, `docs/LEGAL_COMPLIANCE.md` and
+`docs/THIRD_PARTY_TERMS.md` describe the product and win where this document differs. Review
+round 1 of the planning PR (2026-12-15) corrected sections 2, 6 and 7 and added the open
+questions under section 13; it changed none of D1-D10.
 
 **The owner's request (2026-12-15):** a UI framework better suited than Streamlit, because the
 interface matters a lot and the app will grow many more features; a back end designed tightly
@@ -52,7 +53,7 @@ The rest of this document explains each choice and how the parts fit together.
 
 The Capstone app is a strong back end behind a Streamlit page. The parts to keep as they are:
 
-- **`src/agent/runner.py`** is already the service layer: `start_turn(graph, thread_id, text, country=, city=, children=, trip=, memory_on=, auto_approve=, progress=)` and `resume_turn(graph, thread_id, decision, expected_ids=, expected_pause=, ...)` return a `TurnResult` (`status` "done" or "needs_approval", `answer`, `pending_tool_calls`, `pause_id`, `tools_used`, `calculations`, `grounding`, `remembered`, tokens, seconds). The `progress` callback becomes the stream's progress events; `pause_id` and `expected_ids` become the approval API's stale-decision guard (`StaleDecision`).
+- **`src/agent/runner.py`** is already the service layer: `start_turn(graph, thread_id, text, country=, city=, children=, trip=, memory_on=, auto_approve=, progress=)` and `resume_turn(graph, thread_id, decision, turn_start_index=, auto_approve=, memory_on=, expected_ids=, expected_pause=, progress=)` return a `TurnResult` (`status` "done" or "needs_approval", `answer`, `pending_tool_calls`, `pause_id`, `tools_used`, `calculations`, `grounding`, `remembered`, tokens, seconds). The `progress` callback becomes the stream's progress events; `pause_id` and `expected_ids` become the approval API's stale-decision guard (`StaleDecision`).
 - **Checks that must run on the server**, never in the browser: `src/privacy_check.py` on every free-text field (2.6), `check_place_name` on place fields, `decision_problem` and `too_deep` on decisions, the length limits in `src/config.py` (`MAX_USER_MESSAGE_CHARS` 1000, `MAX_REJECT_REASON_CHARS` 300, `MAX_EDIT_VALUE_CHARS` 400, `MAX_DECISION_CHARS` 5000; 2.9), the grounding check (4.3) and money in `src/fares.py` / `src/budget.py`.
 - **Data and rules:** `data/knowledge_base.json`, `data/fares.json`, the Chroma index, the system prompt (owner approval needed for changes, T1.5), retention constants (`CONVERSATION_RETENTION_SECONDS` 2 h, feedback 90 days, memory 30 days).
 - **The approved meaning of colours** (`docs/design/ui-design-spec.md`): blue for outside services, green for money that fits, violet for the AI, orange for the day trip, yellow for waiting, gray for secondary facts. `DESIGN_SYSTEM.md` keeps these meanings with a brighter palette.
@@ -94,7 +95,7 @@ What Streamlit limits today, and the new stack removes: no CSS or custom compone
 | Components | shadcn/ui components copied into `web/src/components/ui`, on Base UI primitives (shadcn's default since 2026) | MIT |
 | Styling | Tailwind CSS v4 (CSS-first `@theme` tokens) | MIT |
 | Motion | `motion` (motion.dev, formerly Framer Motion) | MIT **[verify]** |
-| Illustrated animation | `@rive-app/react-canvas` runtime; the `.riv` files are made for us | MIT runtime **[verify]**; the Rive editor is a paid tool, and its files belong to their maker |
+| Illustrated animation | `@rive-app/react-canvas` runtime; the `.riv` files are made for us; its WASM file self-hosted (`RuntimeLoader.setWasmUrl`), because by default it loads from a CDN **[verify]** (3.4) | MIT runtime **[verify]**; the Rive editor is a paid tool; who holds the rights in exported files is checked in Rive's terms by hand |
 | Small celebration | `canvas-confetti`, used once per finished trip plan at most (D4) | ISC **[verify]** |
 | Icons | Lucide, plus emoji and our own illustrations | ISC |
 | Fonts | Self-hosted from `@fontsource` packages: a rounded heading font and a readable body font (D5) | Packages MIT; fonts SIL OFL 1.1: an owner decision under 6.4 |
@@ -141,7 +142,7 @@ Mobile first, with a bottom tab bar on the phone and a side rail on wide screens
 
 | Tab | What | Rendering |
 |---|---|---|
-| **Discover** (home) | Greeting with city and weather strip, category chips, "This weekend" cards from the knowledge base (no model call), a big "Ask for ideas" entry | Prerendered shell + client data |
+| **Discover** (home) | Greeting with city and weather strip (the city only from the fixed list of knowledge base cities, so no free text reaches Open-Meteo without the approval pause; its register row and About-page line come with slice 1, 2.6), category chips, "This weekend" cards from the knowledge base (no model call), a big "Ask for ideas" entry | Prerendered shell + client data |
 | **Ask** | The agent chat: settings line ("Your next question uses: Leipzig · Child 1: 3-5 · Child 2: 6-9 · day trip off"), streamed progress, approval cards, answer cards, trip plan box, feedback | Client only (needs a session) |
 | **Places** | The curated catalogue with filters in the URL (`/places/de/leipzig?age=3-5&indoor=1`); one page per place | **Prerendered** at build time from `data/knowledge_base.json` |
 | **Trip** (day trip by train, DE) | Budget, adults, Deutschlandticket holders; the last trip plan; later saved trips (D6) | Client only |
@@ -156,9 +157,12 @@ The AI notice stays above the chat (4.1); Impressum and privacy are reachable fr
 
 ```
 kids-events-finder-v2/
-  api/                         Python 3.14, FastAPI
-    core/                      today's src/ moved as a package, unchanged at first
-      agent/ rag/ tools/ prompts/ privacy_check.py grounding.py fares.py budget.py ...
+  src/                         today's core, unchanged and at the root while Streamlit runs
+                               (agent/ rag/ tools/ prompts/ privacy_check.py grounding.py ...);
+                               whether it later moves into api/ is the layout question of T6.1
+  app.py  views/               the Streamlit app, until slice 8
+  api/                         Python 3.14, FastAPI; a package (api/__init__.py), run as
+                               `uvicorn api.app.main:app`, so it never clashes with app.py
     app/
       main.py                  app factory: middleware, routers, lifespan (graph, index, cleaner)
       routers/                 conversations.py, places.py, trips.py, memory.py, feedback.py, meta.py
@@ -167,16 +171,20 @@ kids-events-finder-v2/
       security/                sessions, CSRF/origin check, rate limits, spend guard, headers
       infra/                   checkpointer, store, database, HTTP client, cache, clock
       events.py                the stream's event types and SSE encoding
-    tests/                     today's tests + API tests (httpx AsyncClient, mocked model)
+    tests/                     API tests (package api.tests, added to pytest's testpaths)
+  tests/                       today's tests, unchanged
   web/                         TanStack Start app (section 3.3)
   packages/
     api-client/                generated from api's OpenAPI (CI fails if it is out of date)
+    meta/                      meta.json: the public texts (AI notice, attributions, version),
+                               exported from the API's model (CI fails if it is out of date)
     tokens/                    design tokens as JSON → CSS variables and later React Native
   docs/  .github/workflows/  Caddyfile  compose.yaml
 ```
 
-Rules that carry over from `CLAUDE.md`: business logic in `core/` and `services/`, routers only
-translate HTTP; settings and limits in `core/config.py`; model clients only from `core/llm.py`;
+Rules that carry over from `CLAUDE.md`: business logic in `src/` and `api/app/services/`,
+routers only translate HTTP; settings and limits in `src/config.py`; model clients only from
+`src/llm.py`;
 one-line docstrings; tests mock every model and network call. A router never calls a tool or the
 model directly; it calls a service, which calls the runner.
 
@@ -185,15 +193,23 @@ model directly; it calls a service, which calls the runner.
 All under `/api/v1`, JSON, same origin. State-changing calls need the session cookie, the
 `X-Requested-With: kof` header and a matching `Origin` (section 7.2).
 
+**Turn state stays on the server.** When a turn starts, the service stores with the conversation
+the turn's `start_index` (from `TurnResult.start_index`), its context (country, city, age groups,
+trip) and its `auto_approve` and `memory_on` values, and passes them to `resume_turn`. The decision
+body never carries them, so a client cannot switch memory or auto-approval between a pause and its
+resume. (2.11 reads the memory switch again at every step: the decision endpoint takes the
+current switch from the session's settings, not from the request.)
+
 | Method and path | Purpose | Notes |
 |---|---|---|
 | `POST /session` | Create or refresh the anonymous session | Sets the `__Host-kof_session` cookie; no body |
 | `GET /places?country=&city=&age=&indoor=&category=` | Catalogue search without a model | Public, cacheable; also used at build time to prerender |
 | `GET /places/{id}` | One place | Public |
 | `POST /conversations` | Start a conversation | Returns `{id}`; bound to the session |
+| `GET /conversations/{id}` | The current state after a reload or a dropped stream: the open pause or the last answer | Bound to the session |
 | `DELETE /conversations/{id}` | "New conversation" | Deletes the checkpoint at once (2.7) |
 | `POST /conversations/{id}/turns` | Ask a question; **responds with an SSE stream** | Body: text, country, city, children (age groups), trip, memory_on, auto_approve |
-| `POST /conversations/{id}/decisions` | Approve, edit or reject the paused steps; **responds with an SSE stream** | Body: `pause_id`, `call_ids`, action, edits, reason; `StaleDecision` → event `stale` |
+| `POST /conversations/{id}/decisions` | Approve, edit or reject the paused steps; **responds with an SSE stream** | Body: `pause_id`, `call_ids`, action, edits, reason, mapped by the service to the runner's decision (`action`, `tool_calls` with their ids kept, `feedback`); `StaleDecision` → event `stale` |
 | `POST /trips/compare-tickets` | Ticket comparison in code | No model; family from the session's settings |
 | `POST /trips/budget-check` | Budget sums in code | No model |
 | `GET /memory`, `DELETE /memory` | List and "Forget everything" | See D7 for where memory lives |
@@ -203,8 +219,13 @@ All under `/api/v1`, JSON, same origin. State-changing calls need the session co
 ### 6.3 The agent behind the API
 
 LangGraph's graph is synchronous today (`_execute` streams chunks to a callback). The API runs a
-turn in a worker thread (`anyio.to_thread`) and bridges the callback into an async queue that the
-SSE response drains:
+turn in a worker thread (`anyio.to_thread.run_sync`) and bridges the callback into a memory object
+stream that the SSE response drains. The callback hands each label to the event loop with
+`anyio.from_thread.run(send_stream.send, label)` (or `loop.call_soon_threadsafe(queue.put_nowait,
+label)`), never with `asyncio.Queue.put` from the thread, which only creates a coroutine that is
+never awaited and drops every label without an error. The service catches `StaleDecision` before
+`InputRejected`, its parent class, so a stale decision becomes a `stale` event and not a
+`rejected_input` one.
 
 ```mermaid
 sequenceDiagram
@@ -233,7 +254,7 @@ sequenceDiagram
 ```
 
 **The stream's events** (a discriminated union in `app/events.py`, exported as JSON Schema and
-generated into TypeScript): `progress` (fixed label from `config.PROGRESS_TOOL_LABELS`),
+generated into TypeScript): `progress` (fixed labels from `config.PROGRESS_TOOL_LABELS`, `PROGRESS_START`, `PROGRESS_APPROVAL`, `PROGRESS_GROUNDING`, `PROGRESS_NEXT_STEP` and `PROGRESS_UNKNOWN_TOOL`),
 `approval` (pause id and one entry per step: title, services contacted, editable fields with
 types and limits), `answer`, `calculations` (ticket comparison, budget, from tool results),
 `remembered`, `stale`, `rejected_input` (which kind of data, never the words, 1.4), `error`
@@ -248,9 +269,12 @@ the grounding check appear; the block builder is server code, not the model. Bui
 tool results is T5.3's idea (trip plan box) carried to every answer.
 
 **One run per conversation.** A per-conversation lock refuses a second turn or decision while one
-runs (HTTP 409), which also closes double-click races. A dropped connection does not lose the
-result: the checkpoint holds it, and `GET /conversations/{id}` returns the last state (the pause
-or the answer) so the page can recover after a reload.
+runs (HTTP 409), which also closes double-click races. The lock is held until the worker thread
+has really ended, not until the HTTP response ends: a thread cannot be cancelled, so a turn whose
+client disconnects runs to its end (spending its tokens), and its result is read back from the
+checkpoint with `GET /conversations/{id}` after a reload. The lock, the counters and the
+checkpointer of phase 1 live in one process, so phase 1 runs **one uvicorn worker**; more workers
+come only with PostgreSQL, a shared lock (an advisory lock) and shared counters.
 
 ### 6.4 Data and retention
 
@@ -262,7 +286,7 @@ or the answer) so the page can recover after a reload.
 | Feedback | SQLite | PostgreSQL | 90 days; shared text only with consent |
 | Long-term memory | See D7 | | 30 days after last save; "Forget everything" |
 | Rate and spend counters | SQLite / in-process | PostgreSQL (or Redis) | End of day |
-| Logs | stdout, event names and error types only (2.10) | Same | Host's log retention, short |
+| Logs | stdout, event names and error types only (2.10); uvicorn's access log off and Caddy without an access log, because request lines would carry query strings such as `?age=3-5` (2.7) | Same; an access log, if ever needed, logs the path without the query | A fixed period, set and recorded before any deployment |
 
 No personal data is ever written to the browser's storage except what a feature the parent
 switches on needs (3.2): the family settings stay in the server session by default; if the parent
@@ -276,7 +300,7 @@ for the web part **[verify chapter numbers]** and the OWASP Top 10 for LLM Appli
 the agent.
 
 ### 7.1 Sessions and identity
-- Anonymous session: 256-bit random id in a cookie named `__Host-kof_session`: `Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`, no `Domain`. The server stores only the id's hash.
+- Anonymous session: 256-bit random id in a cookie named `__Host-kof_session`: `Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`, no `Domain`, a session cookie with no lifetime beyond the 2-hour idle limit. The server stores only the id's hash. It is set only when the parent starts Ask or Trip, never on Discover, Places or About, so it is storage strictly necessary for a service the parent asked for (§ 25(2) No. 2 TDDDG, read 2026-12-15 by the legal review; a lawyer confirms before launch). Slice 2 adds a 3.2 line and the privacy text.
 - Conversations are bound to the session: every request checks that `conversation_id` belongs to the session (no IDOR); ids are random UUIDs, never counters.
 - No JWTs and no tokens in JavaScript or `localStorage`.
 - Accounts later (D6): passkeys (WebAuthn) first, an email link as fallback; no social sign-in (it would add a processor and a third-country transfer).
@@ -284,8 +308,9 @@ the agent.
 ### 7.2 The web layer
 - **Same origin only:** Caddy serves the web build and proxies `/api`; CORS stays off.
 - **CSRF:** `SameSite=Lax` plus a required custom header and an exact `Origin` check on every state-changing request.
-- **A strict Content Security Policy enforces 3.4 in the browser:** `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; worker-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'; require-trusted-types-for 'script'; upgrade-insecure-requests`. Any accidental load from another host is blocked and shows up in tests. (Motion animates through inline style properties set from JavaScript, which `style-src 'self'` allows; check this in the first slice.)
-- Other headers: `Strict-Transport-Security` (with preload later), `X-Content-Type-Options: nosniff`, **`Referrer-Policy: no-referrer`** (a venue's site does not learn which page or filters led there), `Permissions-Policy` that turns off camera, microphone, geolocation, payment and others until a feature needs one, `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Resource-Policy: same-origin`.
+- **A strict Content Security Policy enforces 3.4 in the browser:** `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; worker-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'; require-trusted-types-for 'script'; upgrade-insecure-requests`. Any accidental load from another host is blocked and shows up in tests. If the prerendered HTML carries inline scripts (hydration data, **[verify]** for TanStack Start), a nonce is impossible on static files: the build computes their SHA-256 hashes and writes them into the `Caddyfile`'s `script-src`. Trusted Types get a named policy (`trusted-types kof`) created once by the app, with no `'allow-duplicates'`; a library that writes strings to a script sink must go through it or is replaced. Motion animates through inline style properties set from JavaScript, which `style-src 'self'` allows; check this in the first slice. Every Playwright run listens for `securitypolicyviolation` events and fails on any.
+- Other headers, exact values: `Strict-Transport-Security: max-age=31536000; includeSubDomains` (preload later, and only on the real host name, never on `localhost`); `X-Content-Type-Options: nosniff`; **`Referrer-Policy: no-referrer`** (a venue's site does not learn which page or filters led there); `Permissions-Policy: accelerometer=(), autoplay=(), camera=(), display-capture=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), midi=(), payment=(), publickey-credentials-get=(), usb=(), xr-spatial-tracking=()` until a feature needs one; `Cross-Origin-Opener-Policy: same-origin`; `Cross-Origin-Resource-Policy: same-origin`.
+- Local runs and CI use Caddy's internal certificate authority (`tls internal`) on `localhost`, so the headers are tested over HTTPS; the HSTS header is sent only by the production site block, so no developer's browser pins `localhost`.
 - Outbound links: `rel="noopener noreferrer nofollow"`, `target="_blank"`; only grounded URLs; the link text never hides a different domain.
 - Input: Pydantic models with `extra="forbid"`, strict types and the length limits of `core/config.py` on every field; request body size limit at Caddy and in FastAPI; the privacy check on every free-text field before anything is sent (2.6).
 - Errors: fixed messages and an error type; no stack traces, URLs or tool errors that could hold a key (the Ticketmaster URL rule, THIRD_PARTY_TERMS rule 2).
@@ -304,18 +329,18 @@ the agent.
 | LLM01 Prompt injection (direct and through retrieved text or tool results) | Today's checks stay in `core/`; tool arguments validated by schemas; place fields only through `check_place_name`; human approval before every outside call; the family and other known values injected from state, never written by the model |
 | LLM02 Sensitive information disclosure | Privacy check on all free text; outside services get only place names, coordinates, country, dates and category; age groups only to the model (1.3) |
 | LLM05 Improper output handling | Answers as server-built blocks; Markdown sanitized (no raw HTML, no images, no `javascript:` links); only grounded URLs; React escapes text by default; Trusted Types in the CSP |
-| LLM06 Excessive agency | Tool allowlist; `TOOLS_ALWAYS_REVIEWED` for memory saves; the decision endpoint accepts edits only to the fields the approval event listed, checked against the pause it names |
+| LLM06 Excessive agency | Tool allowlist; `TOOLS_ALWAYS_REVIEWED` (memory saves and the budget check); the decision endpoint accepts edits only to the fields the approval event listed, checked against the pause it names |
 | LLM07 System prompt leakage | No secrets or internal URLs in the prompt; the prompt is public in the repository anyway |
 | LLM10 Unbounded consumption | Rate limits, spend guard, token caps, timeouts, one run per conversation |
 
 ### 7.5 Secrets
-- Keys only in the server's environment or the host's secret store, read only through `config.get_secret()` (adapted from `st.secrets`); never in the web build, the client, logs, errors or tests (owner's rule 2).
+- Keys only in the server's environment or the host's secret store, read only through `config.get_secret()`, which already falls back to the environment; it tries `st.secrets` first, so an API process started from the repository root would also read `.streamlit/secrets.toml`: slice 2 decides how the API reads keys from the environment only. Never in the web build, the client, logs, errors or tests (owner's rule 2).
 - CI checks that the web build output contains no string that looks like a key and no URL of another host (a script scans `web/dist`).
 - The web build gets only public settings, injected at build time from a typed allowlist.
 
 ### 7.6 Supply chain
 - pnpm with a committed lockfile; install scripts of dependencies off by default (pnpm 10) and allowed one by one; a minimum release age for new versions **[verify the pnpm setting name]**; Dependabot or Renovate; `pnpm audit` and `pip-audit` in CI.
-- A licence check in CI for every npm and Python dependency against 6.4's list, failing on GPL/AGPL/SSPL, "non-commercial" or unknown licences; a generated licences page in the app (the deployment checklist asks for one).
+- A licence check in CI for every npm and Python dependency as an **allowlist**: 6.4's licences plus the owner's recorded decisions (T2.2, T2.3's `docs/THIRD_PARTY_LICENCES.md`); anything else fails, including LGPL, CC-BY or BlueOak. Packages whose decision is still open in T2.2 or T2.3 sit on a short pending list that the check reports on every run without failing, each line naming its ticket; a new dependency can never be added to it. A generated licences page in the app (the deployment checklist asks for one).
 - An SBOM (CycloneDX) per release; the API image built from a pinned slim base, run as a non-root user with a read-only file system.
 - Python dependencies locked with hashes (`uv lock` or `pip-compile --generate-hashes`).
 
@@ -402,6 +427,16 @@ basics and React components (slice 1), TanStack Router and Query (slices 1-2), s
 | D8 | An embedded map | Later, only with self-hosted PMTiles, fonts and sprites (3.4 allows it then); the owner updates 3.4 first |
 | D9 | Vector store in phase 2 | Keep embedded Chroma until there is a reason to move (pgvector would put the index in the same database) |
 | D10 | Native app | Not before the PWA has users; then Expo in the same monorepo |
+
+### Open questions from review round 1 (2026-12-15)
+
+| # | Question | Recommendation |
+|---|---|---|
+| Q1 | Does 6.4 cover CI tool binaries (Playwright browsers, Caddy, Node.js)? | Yes for what is installed: install only Chromium for Playwright, record each tool's licence and source in the PR; they are never shipped to parents |
+| Q2 | Does the Capstone repository stay public? | Yes: its code still calls Transitous, which the register allows only while the code is public |
+| Q3 | Age groups in a shareable Places URL (`?age=3-5`) | Keep them: sharing a link is the parent's own choice, and the access logs never record query strings (6.4) |
+| Q4 | The accent `#C43D2B` is close to red, and the approved spec says "no alarm colours" | Keep coral for actions and focus only, never for states or warnings; or shift it towards orange in slice 1 if the owner prefers |
+| Q5 | The reviewer agents know ruff and pytest, not TypeScript, pnpm or Caddy | A ticket of its own before T6.1's review, with its own `security-reviewer` run (a change to `.claude/agents/`) |
 
 ## 14. Sources (accessed 2026-12-15)
 
