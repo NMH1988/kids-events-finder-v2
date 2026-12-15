@@ -55,7 +55,7 @@ EUR_LEX_QUERY = re.compile(r"uri=CELEX:[0-9A-Z()]+")
 PYPI_PATH = re.compile(r"/pypi/[A-Za-z0-9._-]+/json")
 # Shell commands that reach the network other than through git and gh's PR commands: the legal
 # reviewer may not run them, so its allowlist cannot be bypassed through the shell.
-_GIT = r"\bgit(?:\s+-c\s+\S+|\s+-[a-z]+|\s+--\S+)*\s+"
+_GIT = r"\bgit(?:\s+-c\s+\S+|\s+-(?!c(?:\s|$))[a-z]+|\s+--\S+)*\s+"
 _NET_WORDS = (
     r"curl|wget|iwr|irm|invoke-webrequest|invoke-restmethod|start-bitstransfer|certutil|bitsadmin"
     r"|nc|ncat|netcat|telnet|ssh|scp|sftp|ftp|rsync|socat|nslookup|dig"
@@ -69,11 +69,17 @@ LEGAL_SHELL_NETWORK = re.compile(
     r"(?![a-z0-9_-])"
     r"|(?<![a-z0-9_.-])gh_[a-z_]+="
     r"|" + _GIT + r"(?:push|pull|remote|clone|ls-remote|submodule|config|archive\s+--remote)\b"
-    r"|\bgit(?:\s+-\S+)*?\s+-c\s"
     r"|" + _GIT + r"fetch\b(?!(?:\s+-q|\s+--quiet)*\s+origin\s+pull/\d+/head(?:\s+-q|\s+--quiet)*"
     r"(?:\s*\d?>&?\s*[a-z0-9/_.-]+)*\s*(?:$|[;&|)\n]))"
-    r"|-m\s+http\.server"
+    r"|-m\s+(?:http\.server|pip|webbrowser|ensurepip|urllib|smtplib|ftplib)\b"
+    r"|(?<![a-z0-9_.-])(?:eval|source|trap|xdg-open|explorer|start-process|send-email)(?![a-z0-9_.-])"
+    r"|/dev/(?:stdin|tcp|udp)\b"
+    r"|(?:^|[;&|(`\n])\s*\$"
 )
+# "git -C <folder>" is allowed; "git -c <setting>" can point git at another host.
+GIT_SETTING = re.compile(r"\bgit\b(?:\s+-\S+)*?\s+-c(?:\s|$)")
+# Limits on a search pattern, so translating and matching it stays fast.
+PATTERN_LIMITS = {"length": 200, "*": 8, "{": 4}
 # The only gh commands the legal reviewer runs (its rules): reading and commenting on a PR or issue.
 LEGAL_GH = re.compile(r"gh\s+(?:pr|issue)\s+(?:view|diff|checks|list|comment)\b")
 LEGAL_GH_OFF_REPO = re.compile(r"\s(?:-r\S*|--repo\b)|https?://")
@@ -168,7 +174,7 @@ DATA_SINK = re.compile(
 # git check-ignore only reports whether a path is ignored; it never reads the file.
 _PLAIN_PATH = r"(?:[A-Za-z0-9._/~-]+|'[A-Za-z0-9._/~-]+'|\"[A-Za-z0-9._/~-]+\")"
 CHECK_IGNORE = re.compile(
-    r"git[ \t]+check-ignore(?:[ \t]+-{1,2}[a-z-]+)*(?:[ \t]+" + _PLAIN_PATH + r")+"
+    r"git[ \t]+check-ignore(?:[ \t]+-{1,2}[a-z][a-z-]*)*(?:[ \t]+" + _PLAIN_PATH + r")+"
 )
 # Characters a shell may drop or keep where Python's split and strip see something else.
 ODD_CHARACTERS = re.compile(r"[^\S \t\n]|[\x00-\x08\x0e-\x1f\x7f]")
@@ -274,7 +280,7 @@ def never_open(parts: list[str], home_parts: list[str]) -> str | None:
 
 def guard_file(parts: list[str]) -> bool:
     """Tell whether a path is the settings, this hook, git's own files or a python to shadow."""
-    if parts and parts[-1] in INTERPRETER_NAMES:
+    if parts and (parts[-1] in INTERPRETER_NAMES or parts[-1] == ".git"):
         return True
     for i, part in enumerate(parts[:-1]):
         following = parts[i + 1]
@@ -438,6 +444,12 @@ def _glob_source(pattern: str) -> str | None:
 
 def pattern_problem(folded: str, basename_only: bool = False) -> str | None:
     """Refuse a Grep glob or Glob pattern that matches a never-open path or uses short names."""
+    if (
+        len(folded) > PATTERN_LIMITS["length"]
+        or folded.count("*") > PATTERN_LIMITS["*"]
+        or folded.count("{") > PATTERN_LIMITS["{"]
+    ):
+        return "a pattern too long or complex for the guard to judge"
     if any(SHORT_NAME.search(segment) for segment in folded.split("/")):
         return "a short (8.3) file name"
     source = _glob_source(folded)
@@ -452,7 +464,8 @@ def pattern_problem(folded: str, basename_only: bool = False) -> str | None:
     else:
         fixed = GLOB_CHARS.split(folded, maxsplit=1)[0]
         base = fixed.rsplit("/", 1)[0] + "/" if "/" in fixed else ""
-        leads = ("", "x/", "x/y/", base, base + "x/")
+        depth = folded.count("/") + 2
+        leads = [prefix + "x/" * level for prefix in ("", base) for level in range(depth)]
         candidates = [lead + probe for probe in PROBES for lead in leads]
     if any(regex.fullmatch(candidate) for candidate in candidates):
         return "a pattern that could reach a never-open path"
@@ -500,8 +513,16 @@ def licence_listing(project: str) -> str | None:
         return None
 
 
+def _blank_argument(match: re.Match[str]) -> str:
+    """Turn a quoted string with a blank or shell operator into one word, else unquote it."""
+    inner = match.group(0)[1:-1]
+    return "_" if re.search(r"[\s|;&<>()`$]", inner) else inner
+
+
 def check_legal_shell(command: str, project: str) -> str | None:
     """Refuse a legal-reviewer shell command that could reach the network."""
+    if GIT_SETTING.search(_clean(shell_to_check(command))):
+        return "a network command the legal reviewer may not run"
     judged = _clean(shell_to_check(command)).lower()
     for variant in (judged.replace("\\", "/"), judged.replace("\\", "")):
         refused_here = _legal_network(variant, command, project)
@@ -514,7 +535,7 @@ def _legal_network(judged: str, command: str, project: str) -> str | None:
     """Refuse one spelling of a legal-reviewer command that could reach the network."""
     refused = "a network command the legal reviewer may not run"
     # A quoted string with a blank or shell operator inside is an argument, not a command.
-    bare = re.sub(r"'[^'\n]*[\s|;&<>()][^'\n]*'|\"[^\"\n]*[\s|;&<>()][^\"\n]*\"", "_", judged)
+    bare = re.sub(r"'[^'\n]*'|\"[^\"\n]*\"", _blank_argument, judged)
     bare = re.sub(r"[\"']", "", bare)
     if LEGAL_SHELL_NETWORK.search(bare):
         return refused

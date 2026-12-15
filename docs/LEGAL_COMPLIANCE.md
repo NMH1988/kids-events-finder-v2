@@ -225,21 +225,23 @@ The users are parents, but the app handles data about children, who are speciall
   block): deny rules match these paths at any absolute path, and the guard hook resolves each path
   (sibling checkouts, rooted, short, device and network forms), keeps searches inside the project
   folder and refuses a search pattern that matches one of these paths, their known file names or
-  common data file types. A pattern by a file type the hook does not list can still reach stored
-  data; there only the deny rules, which Claude Code applies to searches on a best-effort basis, and
-  git-ignore stand in the way. Shell commands are not covered by the deny rules: the hook refuses
-  those that name these paths, print the environment or a token, check out a PR or set git to run a
-  program, but a wildcard, a variable, a commit id or a script can avoid the names, so the shell
-  check is a tripwire, not a block. The legal reviewer's web allowlist binds its WebFetch and, as a
-  tripwire, its shell (only `gh` on this repository's PRs and issues, no network commands, no other
-  script on stdin), and relies on Claude Code naming the agent in each call. The file tools cannot
-  edit `.claude/settings*.json`, `.claude/hooks/`, anything in `.git/` or a file named like a
-  `python` interpreter, so they cannot switch the block off; a shell command that names them and
-  could write them is refused too, but in the shell this is a tripwire as well. The owner changes
-  them by hand. A hard link to a key file is not seen. The hook runs with the `python` first on the
-  `PATH`, without its site packages (`-I -S`); a `python` planted on the `PATH` before the session
-  starts would run in its place. The settings ask Claude Code to refuse the call when the hook
-  cannot run (not yet tried live).
+  common data file types. A pattern by a file type the hook does not list, or a Grep glob the tool
+  splits in a way the hook does not, can still reach stored data; there only the deny rules, which
+  Claude Code applies to searches on a best-effort basis, and git-ignore stand in the way. Shell
+  commands are not covered by the deny rules: the hook refuses those that name these paths, print
+  the environment or a token, check out a PR or set git to run a program, but a wildcard, a
+  variable, a commit id or a script can avoid the names, so the shell check is a tripwire, not a
+  block. The legal reviewer's web allowlist binds its WebFetch and, as a tripwire, its shell (only
+  `gh` on this repository's PRs and issues and `git fetch origin pull/<n>/head`, no other network
+  commands, no script on stdin but its licence listing), and relies on Claude Code naming the agent
+  in each call. The file tools cannot edit `.claude/settings*.json`, `.claude/hooks/`, a `.git` file
+  or anything inside a `.git/` folder or a file named like a `python` interpreter, so they cannot
+  switch the block off; in the shell, a command that names the settings, the hook, `.git/hooks` or
+  `.git/config` and could write them is refused, as a tripwire only. The owner changes them by hand.
+  Not covered: a hard link to a key file; the user's own git configuration; token stores outside the
+  list above (git and GitHub CLI credentials, `~/.ssh/`); a `python` placed on the `PATH` (the hook
+  runs with the first one, as `python -I -S`). The settings ask Claude Code to refuse the call when
+  the hook cannot run or runs past its 10 s timeout (not yet tried live).
 - **2.10 No tracing, quiet logs.** No LangSmith or other third-party tracing, observability or
   error-reporting service (they would receive messages, age groups and trip settings): the tracing
   switches in `config.TRACING_ENV_OFF` are forced off in `src/llm.py`. Libraries that log request
