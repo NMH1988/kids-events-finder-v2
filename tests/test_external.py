@@ -209,6 +209,58 @@ def test_train_connection_uses_regional_modes_and_local_times(monkeypatch):
     assert "travelmode=transit" in result["maps_url"]
 
 
+def _ride(name: str, **live) -> dict:
+    """Return one regional ride of a fake itinerary, with optional live fields."""
+    return {
+        "mode": "REGIONAL_RAIL",
+        "displayName": name,
+        "from": {"name": "A"},
+        "to": {"name": "B"},
+        **live,
+    }
+
+
+LIVE_DELAYED = {
+    "realTime": True,
+    "startTime": "2026-11-21T08:40:00Z",
+    "scheduledStartTime": "2026-11-21T08:35:00Z",
+}
+LIVE_ON_TIME = {
+    "realTime": True,
+    "startTime": "2026-11-21T08:35:00Z",
+    "scheduledStartTime": "2026-11-21T08:35:00Z",
+}
+
+
+@pytest.mark.parametrize(
+    ("first", "second", "first_live", "any_live", "delay"),
+    [
+        ({}, {}, False, False, None),  # no live data at all
+        ({}, LIVE_DELAYED, False, True, None),  # live data only on a later train
+        (LIVE_DELAYED, {}, True, True, 5),  # live data on the first train, with a delay
+        (LIVE_ON_TIME, {}, True, True, 0),  # live data on the first train, on time
+        ({"realTime": True, "startTime": "2026-11-21T08:40:00Z"}, {}, True, True, None),
+    ],
+)
+def test_train_result_says_whether_the_first_train_has_live_data(
+    monkeypatch, at_berlin, first, second, first_live, any_live, delay
+):
+    """T5.3: the delay is the first train's, and its own live flag comes from the same answer."""
+    itinerary = {
+        "startTime": "2026-11-21T08:33:00Z",
+        "endTime": "2026-11-21T10:20:00Z",
+        "duration": 6420,
+        "transfers": 1,
+        "legs": [_ride("RE1", **first), _ride("RB2", **second)],
+    }
+    monkeypatch.setattr(requests, "get", lambda *a, **k: FakeResponse({"itineraries": [itinerary]}))
+    result = external.find_train_connection("Berlin", "Potsdam", TODAY, time(9, 0))
+    journey = result["results"][0]
+    assert journey["first_ride_live_data"] is first_live
+    assert journey["live_data"] is any_live
+    assert journey["delay_min"] == delay
+
+
 @pytest.mark.parametrize(
     ("raw", "expected"),
     [
@@ -307,3 +359,20 @@ def test_request_loggers_never_log_at_debug_after_the_app_starts(caplog):
         assert logging.getLogger(name).level == cap, name
     for name in ("urllib3", "urllib3.connectionpool", "httpx", "httpcore", "openai"):
         assert logging.getLogger(name).getEffectiveLevel() > logging.DEBUG, name
+
+
+@pytest.mark.parametrize("flag", ["false", 1, "yes", {}])
+def test_first_ride_live_flag_needs_a_real_boolean(monkeypatch, at_berlin, flag):
+    """Security round 1: a live flag that is not literally true is no live data (7.3)."""
+    itinerary = {
+        "startTime": "2026-11-21T08:33:00Z",
+        "endTime": "2026-11-21T10:20:00Z",
+        "duration": 6420,
+        "transfers": 0,
+        "legs": [_ride("RE1", **{**LIVE_ON_TIME, "realTime": flag})],
+    }
+    monkeypatch.setattr(requests, "get", lambda *a, **k: FakeResponse({"itineraries": [itinerary]}))
+    journey = external.find_train_connection("Berlin", "Potsdam", TODAY, time(9, 0))["results"][0]
+    assert journey["first_ride_live_data"] is False
+    assert journey["live_data"] is False
+    assert journey["delay_min"] is None
