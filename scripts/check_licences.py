@@ -3,8 +3,9 @@
 Allowed: the licences 6.4 lists, plus the owner's recorded decisions in
 data/licence_decisions.json (per package and version). Everything else fails, including LGPL,
 CC-BY, BlueOak, a licence named only by a classifier, an AND expression and an unknown licence.
-Packages still open in T2.2 sit on a pending list that is reported on every run without failing;
-no other package may be added to it. A metadata check sees only what packages declare: parts
+Packages a ticket is still deciding may sit on a pending list, reported on every run without
+failing, but only those named in PENDING_ALLOWED with their ticket (none since T2.2 decided numpy,
+pillow and regex on 2026-12-15). A metadata check sees only what packages declare: parts
 bundled inside a wheel stay with T2.3's offline listing.
 
 Run: python -m scripts.check_licences [--npm-json FILE]
@@ -35,8 +36,9 @@ ALLOWED = frozenset(
         "MPL-2.0",
     }
 )
-# The only packages that may sit on the pending list, with the ticket that decides them.
-PENDING_ALLOWED = {"python:numpy": "T2.2", "python:pillow": "T2.2", "python:regex": "T2.2"}
+# The only packages that may sit on the pending list, with the ticket that decides them; empty
+# since T2.2's decisions (2026-12-15), so a pending entry fails until a new ticket is named here.
+PENDING_ALLOWED: dict[str, str] = {}
 # Free-text "License:" values that name one allowed licence without doubt (reviewed list).
 ALIASES = {
     "mit": "MIT",

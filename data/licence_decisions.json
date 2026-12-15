@@ -1,5 +1,5 @@
 {
-  "about": "The owner's licence decisions for packages whose declared licence is not on the allowlist of docs/LEGAL_COMPLIANCE.md 6.4, read by scripts/check_licences.py (T6.1). A decision holds for one package version and the exact licence text it declares; a new version needs a new decision. Packages still open in T2.2 sit on the pending list. Bundled parts stay with T2.3's offline listing.",
+  "about": "The owner's licence decisions for packages whose declared licence is not on the allowlist of docs/LEGAL_COMPLIANCE.md 6.4, read by scripts/check_licences.py (T6.1). A decision holds for one package version and the exact licence text it declares; a new version needs a new decision. The pending list holds packages a ticket is still deciding (empty since T2.2 decided numpy, pillow and regex). Bundled parts stay with T2.3's offline listing.",
   "decisions": [
     {
       "ecosystem": "npm",
@@ -170,23 +170,37 @@
       "decision": "allowed",
       "decided_on": "2026-12-15",
       "reason": "Every licence it names is on 6.4's list; declared only as a classifier, a licence text or an AND expression (MPL-2.0 used unmodified). Owner decision 2026-12-15 (T6.1)."
-    }
-  ],
-  "pending": [
+    },
     {
       "ecosystem": "python",
       "package": "numpy",
-      "ticket": "T2.2"
+      "version": "2.5.5",
+      "licence": "BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0",
+      "source": "License-Expression",
+      "decision": "allowed",
+      "decided_on": "2026-12-15",
+      "reason": "0BSD, Zlib and CC0-1.0 are not on 6.4's list and the expression is an AND. Owner decision 2026-12-15 (T2.2): accepted with all its parts; the full record, its bundled parts per wheel and the duties for copies are in docs/LEGAL_COMPLIANCE.md 6.4. This entry covers only the declared expression; another platform's wheel bundles other parts and is read on its own."
     },
     {
       "ecosystem": "python",
       "package": "pillow",
-      "ticket": "T2.2"
+      "version": "13.0.0",
+      "licence": "MIT-CMU",
+      "source": "License-Expression",
+      "decision": "allowed",
+      "decided_on": "2026-12-15",
+      "reason": "MIT-CMU (Pillow's own licence) is not on 6.4's list. Owner decision 2026-12-15 (T2.2): accepted with all its parts; the full record, its bundled parts per wheel and the duties for copies are in docs/LEGAL_COMPLIANCE.md 6.4. This entry covers only the declared expression; another platform's wheel bundles other parts and is read on its own."
     },
     {
       "ecosystem": "python",
       "package": "regex",
-      "ticket": "T2.2"
+      "version": "2026.12.10",
+      "licence": "Apache-2.0 AND CNRI-Python",
+      "source": "License-Expression",
+      "decision": "allowed",
+      "decided_on": "2026-12-15",
+      "reason": "CNRI-Python is not on 6.4's list (the CNRI License Agreement for Python 1.6.1, read on 2026-12-15). Owner decision 2026-12-15 (T2.2): accepted with all its parts; the full record, its bundled parts per wheel and the duties for copies are in docs/LEGAL_COMPLIANCE.md 6.4. This entry covers only the declared expression; another platform's wheel bundles other parts and is read on its own."
     }
-  ]
+  ],
+  "pending": []
 }

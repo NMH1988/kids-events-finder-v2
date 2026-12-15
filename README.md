@@ -99,7 +99,7 @@ copy .streamlit\secrets.toml.example .streamlit\secrets.toml   # then add your k
 ## Tests and evaluation
 
 ```powershell
-.venv\Scripts\python.exe -m pytest -q          # 2215 offline tests (2026-11-30): LLM and network calls are faked
+.venv\Scripts\python.exe -m pytest -q          # 2309 offline tests (2026-12-15): LLM and network calls are faked
 .venv\Scripts\ruff.exe check .
 .venv\Scripts\python.exe -m scripts.evaluate_retrieval   # retrieval variants: hit@5, MRR
 .venv\Scripts\python.exe -m scripts.evaluate_agent --judge   # grounded rate, relevance, wrong-country rate, latency, tokens, LLM judge
@@ -151,3 +151,5 @@ docs/                  ethics, evaluation, capstone checklist, presentation outl
 ## Licence
 
 MIT, see [LICENSE](LICENSE).
+
+Third-party software credits: this app uses Pillow, which includes software based in part on the work of the FreeType Team (FreeType), software based in part on the work of the Independent JPEG Group, and libtiff's LZW compression code, developed by the University of California, Berkeley. The licences of the bundled third-party parts are recorded in `docs/LEGAL_COMPLIANCE.md` 6.4.

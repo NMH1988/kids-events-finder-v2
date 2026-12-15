@@ -78,11 +78,30 @@ def test_a_recorded_decision_holds_for_that_version_and_text_only():
     assert statuses == ["decided", "fail", "fail"]
 
 
-def test_t22_packages_are_reported_as_pending_without_failing():
-    """numpy, pillow and regex are reported every run and do not fail the check."""
-    decisions = cl.load_decisions()
+def test_a_package_named_for_a_ticket_is_reported_as_pending_without_failing(monkeypatch):
+    """A package a ticket is still deciding is reported every run and does not fail the check."""
+    monkeypatch.setattr(cl, "PENDING_ALLOWED", {"python:numpy": "T9.1"})
+    decisions = {
+        "decisions": [],
+        "pending": [{"ecosystem": "python", "package": "numpy", "ticket": "T9.1"}],
+    }
     results = cl.evaluate([pkg("numpy", "BSD-3-Clause AND 0BSD", "License-Expression")], decisions)
-    assert [(r.status, r.reason) for r in results] == [("pending", "open in T2.2")]
+    assert [(r.status, r.reason) for r in results] == [("pending", "open in T9.1")]
+
+
+def test_t22_packages_are_decided_and_nothing_is_pending():
+    """T2.2's three packages are owner decisions for their versions; the pending list is empty."""
+    decisions = cl.load_decisions()
+    assert decisions["pending"] == [] and cl.PENDING_ALLOWED == {}
+    numpy = "BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0"
+    installed = [
+        cl.Package("python", "numpy", "2.5.5", numpy, "License-Expression"),
+        cl.Package("python", "pillow", "13.0.0", "MIT-CMU", "License-Expression"),
+        cl.Package(
+            "python", "regex", "2026.12.10", "Apache-2.0 AND CNRI-Python", "License-Expression"
+        ),
+    ]
+    assert [r.status for r in cl.evaluate(installed, decisions)] == ["decided"] * 3
 
 
 def test_a_new_package_on_the_pending_list_fails():
