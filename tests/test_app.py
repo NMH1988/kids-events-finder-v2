@@ -105,7 +105,8 @@ def test_money_and_sources_are_shown_by_the_app():
     at = AppTest.from_function(_calculations_page, default_timeout=30).run()
     assert not at.exception
     assert len(at.dataframe) == 2
-    assert any("56.00 EUR left" in t.value and "Zoo" in t.value for t in at.text)
+    assert ("Left", "€56.00") in [(m.label, m.value) for m in at.metric]
+    assert 'Still unknown: "Zoo"' in [t.value for t in at.text]
     assert any("Open-Meteo" in c.value for c in at.caption)
 
 
@@ -163,7 +164,8 @@ def _over_budget_page():
 def test_over_budget_is_shown_as_over_budget():
     """A negative remainder reads "over budget", not "-10.00 EUR left"."""
     at = AppTest.from_function(_over_budget_page, default_timeout=30).run()
-    assert any("10.00 EUR over budget" in t.value for t in at.text)
+    assert ("Over budget by", "€10.00") in [(m.label, m.value) for m in at.metric]
+    assert ":gray-badge[Over budget by €10.00]" in [m.value for m in at.markdown]
 
 
 def _later_turn_page():

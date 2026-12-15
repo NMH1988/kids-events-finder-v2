@@ -34,14 +34,15 @@ from src.safe_text import short_hash
 from src.tools.external import (
     ATTRIBUTION_TICKETMASTER,
     CC_BY_4_URL,
-    OPEN_METEO_URL,
     OSM_COPYRIGHT_URL,
-    TRANSITOUS_SOURCES_URL,
+    TRANSITOUS_CREDIT,
+    WEATHER_CREDIT,
 )
 from src.tools.registry import RagSettings
 from views.browse import category_label
 from views.memory import memory_store
 from views.sidebar import Settings
+from views.trip_plan import render_trip_plan
 
 logger = logging.getLogger(__name__)
 
@@ -73,10 +74,8 @@ TOOL_EXPLANATIONS = {
 ATTRIBUTIONS = {
     "find_nearby_places": f"Data © [OpenStreetMap contributors]({OSM_COPYRIGHT_URL}), ODbL",
     "search_family_events": ATTRIBUTION_TICKETMASTER,
-    "get_weather_forecast": f"Weather data by [Open-Meteo.com]({OPEN_METEO_URL}) "
-    f"([CC BY 4.0]({CC_BY_4_URL}))",
-    "find_train_connection": f"Journeys by [Transitous]({TRANSITOUS_SOURCES_URL}) and its data "
-    f"sources; street data © [OpenStreetMap contributors]({OSM_COPYRIGHT_URL}) (ODbL)",
+    "get_weather_forecast": WEATHER_CREDIT,
+    "find_train_connection": TRANSITOUS_CREDIT,
 }
 # The geocoder's credit under an answer: `ATTRIBUTION_GEOCODING` with the licence linked.
 GEOCODING_CREDIT = (
@@ -244,6 +243,8 @@ def _store_result(result: TurnResult, question: str, model: str) -> None:
             "tools": result.tools_used,
             "sources": result.sources_used,
             "calculations": result.calculations,
+            "trip_plan": result.trip_plan,
+            "party": result.party,
             "grounding": result.grounding,
             "remembered": result.remembered,
             "tokens": (result.input_tokens, result.output_tokens),
@@ -253,57 +254,17 @@ def _store_result(result: TurnResult, question: str, model: str) -> None:
 
 
 def _render_calculations(message: dict) -> None:
-    """Show the app's own ticket and budget figures from the tool results, not the model's text."""
+    """Show the trip plan box from the tool results, or warn about amounts the app did not sum."""
+    # The box holds the journeys, the weather and the app's own ticket and budget figures (T5.3),
+    # so times and money never depend on the model's text.
+    render_trip_plan(message)
     calc = message.get("calculations") or {}
-    tickets, budget = calc.get("compare_train_tickets"), calc.get("check_budget")
-    if not tickets and not budget:
+    if not calc.get("compare_train_tickets") and not calc.get("check_budget"):
         if _MONEY.search(message.get("content") or ""):
             st.caption(
                 "⚠️ Amounts in this answer were not calculated by the app in this step. Check "
                 "bahn.de and the official websites."
             )
-        return
-    with st.container(border=True):
-        st.markdown("**🧮 Calculated by the app** (from its fare table and your amounts)")
-        if tickets and tickets.get("options"):
-            st.dataframe(
-                [
-                    {
-                        "Option": o["label"],
-                        "Total (EUR)": o["total_eur"],
-                        "Checked": o["checked_on"],
-                    }
-                    for o in tickets["options"]
-                ],
-                hide_index=True,
-                use_container_width=True,
-            )
-            for warning in tickets.get("warnings") or []:
-                st.caption(f"⚠️ {warning}")
-        if budget:
-            st.dataframe(
-                [
-                    {"Cost": i.get("label", ""), "Amount (EUR)": i.get("amount_eur")}
-                    for i in budget.get("items", [])
-                ],
-                hide_index=True,
-                use_container_width=True,
-            )
-            unknown = ", ".join(budget.get("unknown_items") or []) or "none"
-            remaining = budget["remaining_eur"]
-            left = (
-                f"{remaining:.2f} EUR left"
-                if remaining >= 0
-                else f"{-remaining:.2f} EUR over budget"
-            )
-            st.text(
-                f"Known total {budget['known_total_eur']:.2f} EUR of {budget['budget_eur']:.2f} "
-                f"EUR · {left} · still unknown: {unknown}"
-            )
-        st.caption(
-            "If a figure in the AI's text differs from this box, this box is right. Prices can "
-            "change: check bahn.de and the official websites before you buy."
-        )
 
 
 def tools_that_ran(message: dict) -> list[dict]:
