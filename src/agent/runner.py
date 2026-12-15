@@ -54,6 +54,12 @@ class TurnResult:
     # The app's own calculations in this turn (latest ticket comparison and budget check), shown
     # by the UI from the tool results, so money never depends on the model's text.
     calculations: dict[str, dict] = field(default_factory=dict)
+    # Every successful train search and weather forecast of this turn, in order (T5.3), shown in
+    # the trip plan box from the tool results: {"trains": [...], "weather": [...]}.
+    trip_plan: dict[str, list[dict]] = field(default_factory=dict)
+    # The party the turn ran with, from the app's settings (never the model): adults and
+    # Deutschlandticket holders (None without day trip planning) and the children's age groups.
+    party: dict | None = None
     grounding: dict | None = None
     # Preferences saved to long-term memory in this turn (topic and feeling), shown by the UI.
     remembered: list[dict] = field(default_factory=list)
@@ -137,18 +143,50 @@ def _run_config(thread_id: str, auto_approve: bool, memory_on: bool = False) -> 
     }
 
 
+def _successful_result(message: ToolMessage) -> dict | None:
+    """Return a tool result as a dict, or None when it is not JSON or holds an `error`."""
+    try:
+        data = json.loads(message.content)
+    except json.JSONDecodeError, TypeError:
+        return None
+    if isinstance(data, dict) and not data.get("error"):
+        return data
+    return None
+
+
 def calculations(messages: list) -> dict[str, dict]:
     """Return the latest successful result of each calculation tool among the messages."""
     found: dict[str, dict] = {}
     for message in messages:
         if isinstance(message, ToolMessage) and message.name in config.CALCULATION_TOOLS:
-            try:
-                data = json.loads(message.content)
-            except json.JSONDecodeError, TypeError:
-                continue
-            if isinstance(data, dict) and not data.get("error"):
+            data = _successful_result(message)
+            if data is not None:
                 found[message.name] = data
     return found
+
+
+def trip_plan(messages: list) -> dict[str, list[dict]]:
+    """Return every successful train search and weather forecast among the messages, in order."""
+    # Every search, not the latest: a day trip has a way there and a way back (T5.3). A rejected
+    # call's result holds an `error`, so it is left out like a failed one.
+    plan: dict[str, list[dict]] = {}
+    for message in messages:
+        if isinstance(message, ToolMessage) and message.name in config.PLAN_TOOLS:
+            data = _successful_result(message)
+            if data is not None:
+                plan.setdefault(config.PLAN_TOOLS[message.name], []).append(data)
+    return plan
+
+
+def party_of(values: dict) -> dict:
+    """Return the party from the graph state: the trip settings' counts and the age groups."""
+    trip = values.get("trip") or None
+    children = [b for b in values.get("children") or [] if b in family.AGE_BANDS]
+    return {
+        "adults": int(trip["adults"]) if trip else None,
+        "deutschlandticket_holders": int(trip["deutschlandticket_holders"]) if trip else None,
+        "children": children,
+    }
 
 
 def saved_entry(message: ToolMessage) -> dict | None:
@@ -229,6 +267,8 @@ def _summarise(graph, run_config: dict, start_index: int, started: float) -> Tur
         # The whole thread, which the checkpointer keeps in full (the model sees a trimmed copy).
         sources_used=sources_used(messages),
         calculations=calculations(new),
+        trip_plan=trip_plan(new),
+        party=party_of(snapshot.values),
         remembered=remembered(new),
         input_tokens=sum(u.get("input_tokens", 0) for u in usage),
         output_tokens=sum(u.get("output_tokens", 0) for u in usage),
