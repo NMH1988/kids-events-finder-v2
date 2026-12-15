@@ -101,7 +101,7 @@
 
 ### PyPI (Python packages)
 - **What we use:** package installs into `.venv`; package licences are checked under `docs/LEGAL_COMPLIANCE.md` 6.4.
-- **Rules we keep:** read a package's licence through its PyPI page or JSON metadata only; a licence a package declares about itself is a check for the owner, not proof.
+- **Rules we keep:** read a package's licence offline first, from the installed package in `.venv`: its metadata (`License-Expression`, `License-File`), the licence files in its `.dist-info/licenses/` folder, its SBOM and notice files, and its file list for bundled binaries; this sends no request at all and also shows the parts a wheel bundles (`docs/LEGAL_COMPLIANCE.md` 6.4, T2.2, owner decision 2026-12-15). Only what the installed files do not hold is read through the package's PyPI page or JSON metadata. A licence a package declares about itself is a check for the owner, not proof.
 - **Terms:** https://pypi.org/policy/terms-of-use/ (not yet read: open question).
 
 ### bahn.de (ticket prices)
