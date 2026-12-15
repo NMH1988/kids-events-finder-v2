@@ -24,6 +24,7 @@ Keep the entry short and record what the code does not say: decisions, gotchas, 
 
 ## Entries
 
+- [2026-12-15 · T2.4 Pin langgraph-sdk to the last orjson release instead of meteorjson · PR #20 (closes #13)](progress/2026-12-15-T2.4.md)
 - [2026-12-15 · T5.20 Answer cannot pass itself off as the trip plan box: ticket and criteria · PR #17 (refs #14)](progress/2026-12-15-T5.20.md)
 - [2026-12-15 · T5.3 Trip plan box from the tool results · PR #16 (closes #8)](progress/2026-12-15-T5.3.md)
 - [2026-12-15 · T5.5 Source credits for data from earlier turns · PR #12 (closes #7)](progress/2026-12-15-T5.5.md)
