@@ -1,0 +1,26 @@
+"""The public texts every page needs: the AI notice, the answer label, attributions, version."""
+
+from pydantic import BaseModel, ConfigDict
+
+
+class Attributions(BaseModel):
+    """Credit lines the data sources ask for, shown wherever their data appears."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    openstreetmap: str
+    ticketmaster: str
+    weather: str
+    geocoding: str
+    transitous: str
+
+
+class PublicMeta(BaseModel):
+    """Public texts and the version; the web build prerenders them from packages/meta/meta.json."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    version: str
+    ai_notice: str
+    ai_label: str
+    attributions: Attributions

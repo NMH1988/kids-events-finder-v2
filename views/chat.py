@@ -85,7 +85,7 @@ _MONEY = re.compile(
 )
 # Shown with every answer (AI Act Art. 50, LEGAL_COMPLIANCE 4.1). The hidden element is the
 # machine-readable marker: fixed text, no user or model content.
-AI_LABEL = "🤖 AI-generated answer: it can be wrong; check the official websites."
+AI_LABEL = config.AI_LABEL
 AI_MARKER_HTML = (
     '<span hidden data-ai-generated="true" data-generator="kids-events-finder" '
     'data-disclosure="EU AI Act Art. 50"></span>'
@@ -784,10 +784,7 @@ def render_chat(settings: Settings) -> None:
         )
         return
 
-    st.info(
-        "🤖 You are chatting with an AI assistant, not a person. Its answers are AI-generated and "
-        "can be wrong. Please don't type names, exact ages, health information or contact details."
-    )
+    st.info(config.AI_NOTICE)
     stale = ss.pop("stale_warning", None)
     if stale:
         st.warning(stale)

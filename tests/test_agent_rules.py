@@ -516,12 +516,13 @@ def test_claude_md_runs_security_review_on_agent_changes():
 
 # SHA-256 of the rule text that keeps keys, the approval gate and the parent's IP address safe.
 # A change to that text must change these values in the same diff, so security-reviewer
-# (CLAUDE.md: run on every change to .claude/agents/) sees the change and reviews it.
+# (CLAUDE.md: run on every change to .claude/agents/) sees the change and reviews it. Rule 3.4
+# changed in T6.1 (v2: the CSP and the build scan as its controls).
 PINNED_RULE_HASHES = {
     "ui-designer.md (whole file)": (
         "589849c9cbb2bcdabce6ad716410e2540681b92882999b12cd7a3b16eeb4c96f"
     ),
-    "rulebook 3.4": "cbddc0505887332eb9c8f7c9a49cf7572fc8de8126a321b104b6e4f311b8562d",
+    "rulebook 3.4": "9411e0ca8158f04b1ec594ff1f7540b2018a43b7b3ca3c44adc0538e90e01c13",
     "rulebook 6.4 fonts": "c82cf8668095529bd518e8bdd3ab47d9eb51117918052f15b5a57ae7935dae08",
 }
 

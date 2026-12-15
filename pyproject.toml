@@ -7,9 +7,13 @@ name = "kids-events-finder"
 version = "0.2.0"
 description = "AI agent with human-in-the-loop and advanced RAG that finds events and places for children (Streamlit, LangGraph, OpenRouter, Chroma)"
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.14"
 dependencies = [
     "chromadb==1.5.9",
+    # The v2 API (T6.1); MIT.
+    "fastapi==0.168.1",
     "langchain==1.4.6",
     "langchain-chroma==1.1.0",
     "langchain-core==1.8.3",
@@ -25,6 +29,8 @@ dependencies = [
     "requests==2.34.2",
     "streamlit==1.66.1",
     "tzdata==2026.6",
+    # Runs the v2 API (T6.1); BSD-3-Clause.
+    "uvicorn==0.57.0",
 ]
 
 [project.optional-dependencies]
@@ -33,10 +39,12 @@ dev = [
     "ruff==0.17.4",
     # Tests only: parses answers the way a Markdown renderer does (MIT).
     "markdown-it-py==4.3.0",
+    # Tests only: the v2 API test client (T6.1); BSD-3-Clause.
+    "httpx==0.29.0",
 ]
 
 [tool.setuptools.packages.find]
-include = ["src*"]
+include = ["src*", "api*"]
 
 [tool.ruff]
 line-length = 100
@@ -45,5 +53,5 @@ line-length = 100
 select = ["E", "F", "I", "B", "UP"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests", "api/tests"]
 pythonpath = ["."]

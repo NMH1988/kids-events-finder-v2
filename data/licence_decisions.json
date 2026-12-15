@@ -1,0 +1,192 @@
+{
+  "about": "The owner's licence decisions for packages whose declared licence is not on the allowlist of docs/LEGAL_COMPLIANCE.md 6.4, read by scripts/check_licences.py (T6.1). A decision holds for one package version and the exact licence text it declares; a new version needs a new decision. Packages still open in T2.2 sit on the pending list. Bundled parts stay with T2.3's offline listing.",
+  "decisions": [
+    {
+      "ecosystem": "npm",
+      "package": "@isaacs/nonrecursive-glob-match",
+      "version": "1.1.0",
+      "licence": "BlueOak-1.0.0",
+      "source": "package.json",
+      "decision": "allowed",
+      "decided_on": "2026-12-15",
+      "reason": "BlueOak-1.0.0 (permissive); pulled in only by ESLint through minimatch, never in the app's build. Owner decision 2026-12-15 (T6.1)."
+    },
+    {
+      "ecosystem": "npm",
+      "package": "caniuse-lite",
+      "version": "1.0.30001833",
+      "licence": "CC-BY-4.0",
+      "source": "package.json",
+      "decision": "allowed",
+      "decided_on": "2026-12-15",
+      "reason": "CC-BY-4.0 browser-support data, used only while building (Babel inside TanStack's build plugin) and kept out of the client build (build scan); a copy that includes node_modules needs its attribution. Owner decision 2026-12-15 (T6.1)."
+    },
+    {
+      "ecosystem": "npm",
+      "package": "isbot",
+      "version": "5.2.5",
+      "licence": "Unlicense",
+      "source": "package.json",
+      "decision": "allowed",
+      "decided_on": "2026-12-15",
+      "reason": "Unlicense (public-domain dedication); a TanStack Router dependency that runs only while prerendering, not in the client bundle. Owner decision 2026-12-15 (T6.1)."
+    },
+    {
+      "ecosystem": "npm",
+      "package": "minimatch",
+      "version": "11.0.12",
+      "licence": "BlueOak-1.0.0",
+      "source": "package.json",
+      "decision": "allowed",
+      "decided_on": "2026-12-15",
+      "reason": "BlueOak-1.0.0 (permissive); pulled in only by ESLint, a development tool, never in the app's build. Owner decision 2026-12-15 (T6.1)."
+    },
+    {
+      "ecosystem": "python",
+      "package": "aiohttp",
+      "version": "3.14.5",
+      "licence": "Apache-2.0 AND MIT",
+      "source": "License-Expression",
+      "decision": "allowed",
+      "decided_on": "2026-12-15",
+      "reason": "Every licence it names is on 6.4's list; declared only as a classifier, a licence text or an AND expression (MPL-2.0 used unmodified). Owner decision 2026-12-15 (T6.1)."
+    },
+    {
+      "ecosystem": "python",
+      "package": "chromadb",
+      "version": "1.5.9",
+      "licence": "Apache Software License",
+      "source": "classifier",
+      "decision": "allowed",
+      "decided_on": "2026-12-15",
+      "reason": "Every licence it names is on 6.4's list; declared only as a classifier, a licence text or an AND expression (MPL-2.0 used unmodified). Owner decision 2026-12-15 (T6.1)."
+    },
+    {
+      "ecosystem": "python",
+      "package": "colorama",
+      "version": "0.4.6",
+      "licence": "BSD License",
+      "source": "classifier",
+      "decision": "allowed",
+      "decided_on": "2026-12-15",
+      "reason": "Every licence it names is on 6.4's list; declared only as a classifier, a licence text or an AND expression (MPL-2.0 used unmodified). Owner decision 2026-12-15 (T6.1)."
+    },
+    {
+      "ecosystem": "python",
+      "package": "itsdangerous",
+      "version": "2.2.0",
+      "licence": "BSD License",
+      "source": "classifier",
+      "decision": "allowed",
+      "decided_on": "2026-12-15",
+      "reason": "Every licence it names is on 6.4's list; declared only as a classifier, a licence text or an AND expression (MPL-2.0 used unmodified). Owner decision 2026-12-15 (T6.1)."
+    },
+    {
+      "ecosystem": "python",
+      "package": "Jinja2",
+      "version": "3.1.6",
+      "licence": "BSD License",
+      "source": "classifier",
+      "decision": "allowed",
+      "decided_on": "2026-12-15",
+      "reason": "Every licence it names is on 6.4's list; declared only as a classifier, a licence text or an AND expression (MPL-2.0 used unmodified). Owner decision 2026-12-15 (T6.1)."
+    },
+    {
+      "ecosystem": "python",
+      "package": "markdown-it-py",
+      "version": "4.3.0",
+      "licence": "MIT License",
+      "source": "classifier",
+      "decision": "allowed",
+      "decided_on": "2026-12-15",
+      "reason": "Every licence it names is on 6.4's list; declared only as a classifier, a licence text or an AND expression (MPL-2.0 used unmodified). Owner decision 2026-12-15 (T6.1)."
+    },
+    {
+      "ecosystem": "python",
+      "package": "mdurl",
+      "version": "0.1.2",
+      "licence": "MIT License",
+      "source": "classifier",
+      "decision": "allowed",
+      "decided_on": "2026-12-15",
+      "reason": "Every licence it names is on 6.4's list; declared only as a classifier, a licence text or an AND expression (MPL-2.0 used unmodified). Owner decision 2026-12-15 (T6.1)."
+    },
+    {
+      "ecosystem": "python",
+      "package": "meteorjson",
+      "version": "3.13.0",
+      "licence": "MPL-2.0 AND (Apache-2.0 OR MIT)",
+      "source": "License-Expression",
+      "decision": "allowed",
+      "decided_on": "2026-12-15",
+      "reason": "Every licence it names is on 6.4's list; declared only as a classifier, a licence text or an AND expression (MPL-2.0 used unmodified). Owner decision 2026-12-15 (T6.1)."
+    },
+    {
+      "ecosystem": "python",
+      "package": "mmh3",
+      "version": "5.3.2",
+      "licence": "MIT License",
+      "source": "classifier",
+      "decision": "allowed",
+      "decided_on": "2026-12-15",
+      "reason": "Every licence it names is on 6.4's list; declared only as a classifier, a licence text or an AND expression (MPL-2.0 used unmodified). Owner decision 2026-12-15 (T6.1)."
+    },
+    {
+      "ecosystem": "python",
+      "package": "orjson",
+      "version": "3.13.0",
+      "licence": "MPL-2.0 AND (Apache-2.0 OR MIT)",
+      "source": "License-Expression",
+      "decision": "allowed",
+      "decided_on": "2026-12-15",
+      "reason": "Every licence it names is on 6.4's list; declared only as a classifier, a licence text or an AND expression (MPL-2.0 used unmodified). Owner decision 2026-12-15 (T6.1)."
+    },
+    {
+      "ecosystem": "python",
+      "package": "tiktoken",
+      "version": "0.14.0",
+      "licence": "",
+      "source": "none",
+      "decision": "allowed",
+      "decided_on": "2026-12-15",
+      "reason": "Every licence it names is on 6.4's list; declared only as a classifier, a licence text or an AND expression (MPL-2.0 used unmodified). Owner decision 2026-12-15 (T6.1)."
+    },
+    {
+      "ecosystem": "python",
+      "package": "tokenizers",
+      "version": "0.23.3",
+      "licence": "Apache Software License",
+      "source": "classifier",
+      "decision": "allowed",
+      "decided_on": "2026-12-15",
+      "reason": "Every licence it names is on 6.4's list; declared only as a classifier, a licence text or an AND expression (MPL-2.0 used unmodified). Owner decision 2026-12-15 (T6.1)."
+    },
+    {
+      "ecosystem": "python",
+      "package": "tqdm",
+      "version": "4.70.1",
+      "licence": "MPL-2.0 AND MIT",
+      "source": "License",
+      "decision": "allowed",
+      "decided_on": "2026-12-15",
+      "reason": "Every licence it names is on 6.4's list; declared only as a classifier, a licence text or an AND expression (MPL-2.0 used unmodified). Owner decision 2026-12-15 (T6.1)."
+    }
+  ],
+  "pending": [
+    {
+      "ecosystem": "python",
+      "package": "numpy",
+      "ticket": "T2.2"
+    },
+    {
+      "ecosystem": "python",
+      "package": "pillow",
+      "ticket": "T2.2"
+    },
+    {
+      "ecosystem": "python",
+      "package": "regex",
+      "ticket": "T2.2"
+    }
+  ]
+}

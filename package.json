@@ -1,0 +1,17 @@
+{
+  "name": "kids-events-finder-v2",
+  "private": true,
+  "description": "Kids Outing Finder v2: the web app (web/) and its shared packages (packages/).",
+  "license": "MIT",
+  "packageManager": "pnpm@10.34.10",
+  "engines": {
+    "node": ">=26.15.0 <27"
+  },
+  "scripts": {
+    "lint": "pnpm -r lint",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "build": "pnpm --filter @kof/web build",
+    "client:generate": "pnpm --filter @kof/api-client generate"
+  }
+}

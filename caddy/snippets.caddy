@@ -1,0 +1,31 @@
+# Snippets shared by the local and production sites (TARGET_ARCHITECTURE 7.2, T6.1).
+
+# The exact security headers. {args[0]} holds the hashes of the inline scripts in the built HTML,
+# passed in by the generated file .caddy/csp.caddy (web/scripts/csp.ts).
+(security_headers) {
+	header {
+		Content-Security-Policy "default-src 'self'; script-src 'self' {args[0]}; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; worker-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'; trusted-types kof; require-trusted-types-for 'script'; upgrade-insecure-requests"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		Permissions-Policy "accelerometer=(), autoplay=(), camera=(), display-capture=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), midi=(), payment=(), publickey-credentials-get=(), usb=(), xr-spatial-tracking=()"
+		Cross-Origin-Opener-Policy "same-origin"
+		Cross-Origin-Resource-Policy "same-origin"
+		-Server
+	}
+}
+
+# The app: /api goes to the one uvicorn worker, with the same body limit as FastAPI (LEGAL 2.9);
+# everything else is the static build, with the SPA shell for paths that have no file.
+(app) {
+	request_body /api/* {
+		max_size 64KiB
+	}
+	handle /api/* {
+		reverse_proxy 127.0.0.1:8000
+	}
+	handle {
+		root * web/dist/client
+		try_files {path} {path}/index.html /_shell.html
+		file_server
+	}
+}

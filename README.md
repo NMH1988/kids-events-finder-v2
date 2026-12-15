@@ -8,8 +8,18 @@
 > the work is Epic 6 in [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md). Everything
 > below describes the Streamlit app, which keeps running until the switch in slice 8; each slice
 > adds its own part here.
+>
+> **Run the v2 skeleton (slice 0, T6.1):** it needs Node.js 26 LTS, pnpm 10.34.10
+> (`npm install -g --ignore-scripts pnpm@10.34.10`) and, for the web server, Caddy 2.11.
+> ```powershell
+> pnpm install
+> pnpm build; node web/scripts/csp.ts
+> .venv\Scripts\python.exe -m api.serve      # the API on 127.0.0.1:8000
+> caddy run --config Caddyfile                # in a second terminal: https://localhost:8443
+> ```
+> The start page shows the AI notice; `GET /api/v1/meta` returns the public texts.
 
-[![CI](https://github.com/NMH1988/kids-events-finder/actions/workflows/ci.yml/badge.svg)](https://github.com/NMH1988/kids-events-finder/actions/workflows/ci.yml)
+[![CI](https://github.com/NMH1988/kids-events-finder-v2/actions/workflows/ci.yml/badge.svg)](https://github.com/NMH1988/kids-events-finder-v2/actions/workflows/ci.yml)
 
 > **Showcase:** _add the link from showcase.turingcollege.com here before booking the review_
 > **Turing College · AI Engineering Capstone** · Case 2 (AI agent for task automation) with an advanced RAG component (Case 1)
