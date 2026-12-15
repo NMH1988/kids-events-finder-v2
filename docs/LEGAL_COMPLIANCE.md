@@ -233,17 +233,18 @@ The users are parents, but the app handles data about children, who are speciall
   variable, a commit id or a script can avoid the names, so the shell check is a tripwire, not a
   block. The legal reviewer's web allowlist binds its WebFetch and, as a tripwire, its shell (only
   `gh` on this repository's PRs and issues and `git fetch origin pull/<n>/head`, no other network
-  commands, no script on stdin but its licence listing), and relies on Claude Code naming the agent
-  in each call. The file tools cannot edit `.claude/settings*.json`, `.claude/hooks/`, a `.git` file
-  or anything inside a `.git/` folder or a file named like a `python` interpreter, so they cannot
-  switch the block off; in the shell, a command that names the settings, the hook, `.git/hooks` or
-  `.git/config` and could write them is refused, as a tripwire only. The owner changes them by hand.
-  A shell command over 16,000 characters and a search pattern beyond the hook's limits are refused,
-  so every call is judged quickly. Not covered: a hard link to a key file; the user's own git
-  configuration and git settings that run a program but are not on the hook's list; token stores
-  outside the list above (git and GitHub CLI credentials, `~/.ssh/`); a `python` placed on the
-  `PATH` (the hook runs with the first one, as `python -I -S`); blank and control characters that
-  PowerShell reads differently from the hook; search patterns with a backslash, a `..` inside
+  commands, no script on stdin and no command over 2,000 characters or one line but its licence
+  listing), and relies on Claude Code naming the agent in each call. The file tools cannot edit
+  `.claude/settings*.json`, `.claude/hooks/`, a `.git` file or anything inside a `.git/` folder or a
+  file named like a `python` interpreter, so they cannot switch the block off; in the shell, a
+  command that names the settings, the hook, `.git/hooks` or `.git/config` and could write them is
+  refused, as a tripwire only. The owner changes them by hand. A shell command over 16,000
+  characters (the text of a data heredoc not counted) and a search pattern beyond the hook's limits
+  are refused, so every call is judged quickly. Not covered: a hard link to a key file; the user's
+  own git configuration and git settings that run a program but are not on the hook's list; token
+  stores outside the list above (git and GitHub CLI credentials, `~/.ssh/`); a `python` placed on
+  the `PATH` (the hook runs with the first one, as `python -I -S`); blank and control characters
+  that PowerShell reads differently from the hook; search patterns with a backslash, a `..` inside
   braces, a drive-relative form, or a literal folder after a wildcard that leads to a copy of a key
   file deeper in the tree; the legal reviewer's licence listing, which the hook compares with its
   agent file, a file the tools can edit. The settings ask Claude Code to refuse the call when the

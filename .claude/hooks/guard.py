@@ -66,7 +66,7 @@ LEGAL_SHELL_NETWORK = re.compile(
     r"|(?<![a-z0-9_.-])(?:" + _INTERPRETERS + r")(?:\.exe)?(?:\s+-\S+)*?"
     r"\s+(?:-[a-z]*[ce]|--eval\b|/c\b|-command\b|-encodedcommand\b)"
     r"|(?<![a-z0-9_.-])node(?:\.exe)?(?:\s+-\S+)*?\s+(?:-[a-z]*[cep]|--eval\b|--print\b)"
-    r"|(?<![a-z0-9_.-])gh_[a-z_]+="
+    r"|(?<![a-z0-9_.-])(?:gh|git)_[a-z0-9_]+="
     r"|" + _GIT + r"(?:push|pull|remote|clone|ls-remote|submodule|config|archive\s+--remote)\b"
     r"|" + _GIT + r"fetch\b(?!(?:\s+-q|\s+--quiet)*\s+origin\s+pull/\d+/head(?:\s+-q|\s+--quiet)*"
     r"(?:(?:\s+\d>|\s*>)&?\s*[a-z0-9/_.-]+){0,3}\s*(?:$|[;&|)\n]))"
@@ -78,12 +78,13 @@ LEGAL_SHELL_NETWORK = re.compile(
 )
 # "git -C <folder>" is allowed; "git -c <setting>" can point git at another host.
 GIT_SETTING = re.compile(
-    r"(?<![A-Za-z0-9_.-])(?i:git)(?:\.exe)?(?:\s+-C\s+\S+|\s+-(?![Cc](?:\s|$))\S+)*?"
+    r"(?<![A-Za-z0-9_.-])(?i:git(?:\.exe)?)(?:\s+-C\s+\S+|\s+-(?![Cc](?:\s|$))\S+)*?"
     r"\s+(?:-c(?:\s|$)|--config-env\b)"
 )
 # Limits on a search pattern and a shell command, so translating and matching stays fast.
-PATTERN_LIMITS = {"length": 200, "*": 8, "**": 3, "{": 4, "/": 12}
+PATTERN_LIMITS = {"length": 200, "*": 8, "**": 3, "{": 4, ",": 8, "/": 12}
 SHELL_LIMIT = 16000
+LEGAL_SHELL_LIMIT = 2000
 DATA_HEAD_LIMIT = 4000
 # The only gh commands the legal reviewer runs (its rules): reading and commenting on a PR or issue.
 LEGAL_GH = re.compile(r"gh\s+(?:pr|issue)\s+(?:view|diff|checks|list|comment)\b")
@@ -151,17 +152,21 @@ KEY_DUMPS = [
         ),
         "reading a key from the environment",
     ),
-    (re.compile(r"\bgh\s+auth\s+(?:token|status)\b"), "printing a token"),
+    (re.compile(r"\bgh(?:\.exe)?\s+auth\s+(?:token|status)\b"), "printing a token"),
     (re.compile(r"--show-token\b"), "printing a token"),
-    (re.compile(r"\bgit\s+credential\b"), "printing a token"),
+    (re.compile(r"\bgit(?:\.exe)?\s+credential\b"), "printing a token"),
 ]
 PR_CHECKOUTS = [
-    (re.compile(r"\bgh\s+(?:pr\s+checkout|co)\b"), "checking out a PR"),
+    (re.compile(r"\bgh(?:\.exe)?\s+(?:pr\s+checkout|co)\b"), "checking out a PR"),
     (re.compile(r"\bpull/[^\s:]+:"), "checking out a PR"),
 ]
 # Rules judged one command segment at a time (split at ; & | and newlines): every pattern of a
 # rule must occur in the same segment. Each search is linear, so a long command stays fast.
 SEGMENT_RULES = [
+    (
+        (re.compile(r"(?<![a-z0-9_.-])git_config_(?:count|parameters|key_\d+|value_\d+)\s*="),),
+        "a git setting that runs a program",
+    ),
     (
         (
             re.compile(
@@ -184,10 +189,9 @@ SEGMENT_RULES = [
         "a git setting that runs a program",
     ),
 ]
-IN_PLACE_EDIT = (
-    re.compile(r"(?<![a-z0-9_.-])(?:sed|perl)(?![a-z0-9_.-])"),
-    re.compile(r"\s-[a-z]*i"),
-)
+# sed or perl followed, in the same segment, by an in-place flag.
+IN_PLACE_EDIT = re.compile(r"(?<![a-z0-9_.-])(?:sed|perl)(?:\.exe)?(?![a-z0-9_.-])")
+IN_PLACE_FLAG = re.compile(r"\s(?:-[a-z]*i|--in-place\b)")
 # Text sent on stdin through a quoted heredoc to a command that only stores it (a PR comment,
 # a PR or issue body, a commit message) is data, not a command: only its first line is judged.
 _WORD = r"(?:[^\s<>;&|`$()'\"#\\]|'[^'\n]*'|\"[^\"\n`$\\]*\")"
@@ -453,7 +457,7 @@ def _glob_source(pattern: str) -> str | None:
             if depth:
                 return None
             options.append(pattern[start : end - 1])
-            sources = [_glob_source(option) for option in options]
+            sources = [_glob_source(option) for option in dict.fromkeys(options)]
             if any(source is None for source in sources):
                 return None
             out.append("(?:" + "|".join(sources) + ")")
@@ -471,6 +475,7 @@ def pattern_problem(folded: str, basename_only: bool = False) -> str | None:
         len(folded) > PATTERN_LIMITS["length"]
         or folded.count("*") > PATTERN_LIMITS["*"]
         or folded.count("{") > PATTERN_LIMITS["{"]
+        or folded.count(",") > PATTERN_LIMITS[","]
         or folded.count("**") > PATTERN_LIMITS["**"]
         or folded.count("/") > PATTERN_LIMITS["/"]
     ):
@@ -523,7 +528,7 @@ def check_shell(command: str) -> str | None:
     folded = _fold(shell_to_check(command))
     segments = re.split(r"[;&|\n]", folded)
     if GUARD_FILES.search(folded) and (
-        WRITES.search(folded) or any(_all_in(IN_PLACE_EDIT, part) for part in segments)
+        WRITES.search(folded) or any(_edits_in_place(part) for part in segments)
     ):
         return "a change to the Claude Code settings, the guard hook or git's own files"
     for patterns, label in SEGMENT_RULES:
@@ -539,6 +544,12 @@ def check_shell(command: str) -> str | None:
         if label == "checking out a PR" and any(_all_in(patterns, part) for part in segments):
             return label
     return None
+
+
+def _edits_in_place(segment: str) -> bool:
+    """Tell whether a segment runs sed or perl with an in-place flag after it."""
+    found = IN_PLACE_EDIT.search(segment)
+    return bool(found and IN_PLACE_FLAG.search(segment, found.end()))
 
 
 def _all_in(patterns: tuple[re.Pattern[str], ...], text: str) -> bool:
@@ -569,6 +580,10 @@ def check_legal_shell(command: str, project: str) -> str | None:
     """Refuse a legal-reviewer shell command that could reach the network."""
     refused = "a network command the legal reviewer may not run"
     raw = _clean(shell_to_check(command))
+    if len(raw) > LEGAL_SHELL_LIMIT:
+        return "a command too long for the guard to judge"
+    if "\n" in raw.strip() and _clean(command).strip() != licence_listing(project):
+        return refused  # only its licence listing may span lines
     if re.search(r"\\['\"]", raw):
         return refused  # an escaped quote changes which quotes pair up
     for spelling in (raw.replace("\\", "/"), raw.replace("\\", "")):
