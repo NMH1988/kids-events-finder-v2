@@ -618,20 +618,63 @@ NODE_RULE_PHRASES = [
     "the code is the owner's own non-fork PR (`isCrossRepository` false and `author.login`"
     " `NMH1988`",
     "checked out at its `HEAD` with a clean tree",
-    "`web/node_modules` already exists in the checkout",
-    "the change touches no `package.json`, `pnpm-lock.yaml` or `pnpm-workspace.yaml`",
+    "`web/node_modules` already exists in the checkout and is not part of the PR",
+    "`git ls-tree -r --name-only HEAD web/node_modules packages/api-client/node_modules` prints"
+    " nothing",
+    "the PR touches no `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `.npmrc` or"
+    " `.pnpmfile.cjs` (its file list from `gh pr view <n> --json files`)",
+    "no Vite config in the checkout sets `envPrefix`, `envDir` or a `define` that reads"
+    " `process.env`",
     "the owner's word without such a PR is not enough here",
+    "with the keys emptied as for pytest",
+    "only after a build that exited 0",
+    "only when `web/vitest.config.ts` has a `setupFiles` entry whose file makes `fetch`,"
+    " `net.connect` and `tls.connect` throw",
+    "the build regenerates the tracked `web/src/routeTree.gen.ts`",
+    "report it as a finding (a stale generated file), leave it as it is and tell the caller",
     "Never run the generators",
+    "Playwright, Caddy or `caddy validate`",
     "Caddy is not installed on the owner's computer (owner decision 2026-12-15)",
     "read the PR's CI results (`gh pr checks <n>`)",
     "say in the report which checks you ran and which you took from CI",
 ]
 PACKAGE_MANAGERS = r"\b(pnpm|npx|npm|yarn|corepack)\b"
+NO_KEYS = "OPENROUTER_API_KEY= TICKETMASTER_API_KEY= "
+NODE_COMMANDS = [
+    f"{NO_KEYS}node web/node_modules/typescript/bin/tsc --noEmit -p web",
+    f"{NO_KEYS}node packages/api-client/node_modules/typescript/bin/tsc --noEmit -p"
+    " packages/api-client",
+    f"cd web && {NO_KEYS}node node_modules/eslint/bin/eslint.js --config eslint.config.js .",
+    f"cd web && {NO_KEYS}node node_modules/vite/bin/vite.js build",
+    f"{NO_KEYS}node web/scripts/scan-build.ts",
+    f"cd web && {NO_KEYS}node node_modules/vitest/vitest.mjs run",
+]
+PNPM_BYPASSES = [
+    "`.npmrc`",
+    "`.pnpmfile.cjs`",
+    "`patches/`",
+    "`dangerouslyAllowAllBuilds`",
+    "`onlyBuiltDependenciesFile`",
+    "`patchedDependencies`",
+    "`overrides`",
+    "`minimumReleaseAgeExclude`",
+    "a `registry`",
+]
+SCAN_REPORTS_NO_MATCH = (
+    "The build scan reports only the file, the kind and, for a URL, its origin; for a key only"
+    " the pattern's name: a finding line that shows matched text is a"
+)
 CODE_REVIEWER_V2 = [
     "routers in `routers/` only translate HTTP and call `services/`",
     "`packages/meta/meta.json` is exported from the API's model",
     "`packages/api-client/` is generated from the OpenAPI schema: neither is ever edited by hand",
     'Strict mode in every `tsconfig.json` (`"strict": true`',
+    "`// @ts-nocheck` or a file-wide `/* eslint-disable */` only in generated files",
+    "**Build settings.** A Vite config that sets `envPrefix`, `envDir` or a `define` that reads"
+    " `process.env`, or a committed `web/.env*` file, is a **Must fix**",
+    "with a `setupFiles` entry in its config that makes `fetch`, `net.connect` and `tls.connect`"
+    " throw",
+    SCAN_REPORTS_NO_MATCH + " **Must fix** (owner's rule 2)",
     "A one-line comment on every exported function and component",
     "Logic lives in `web/src/lib/` (or a script), not in components",
     "**No raw HTML.**",
@@ -712,12 +755,34 @@ def test_node_rule_keeps_its_limits(name, phrase):
 
 
 @pytest.mark.parametrize("name", REVIEWERS)
-def test_node_rule_commands_use_no_package_manager(name):
-    """Every allowed command starts node directly, so nothing installs or asks a registry."""
-    commands = re.findall(r"`((?:cd web && )?node [^`]+)`", node_rule(name))
-    assert len(commands) == 6, commands
+def test_node_rule_allows_exactly_six_commands(name):
+    """The allowed commands are exactly these six, each starting node with the keys emptied."""
+    commands = re.findall(r"`((?:cd web && )?OPENROUTER_API_KEY=[^`]*)`", node_rule(name))
+    assert commands == NODE_COMMANDS
     for command in commands:
         assert not re.search(PACKAGE_MANAGERS, command), command
+
+
+@pytest.mark.parametrize("name", ["code-reviewer.md", "security-reviewer.md"])
+@pytest.mark.parametrize("setting", PNPM_BYPASSES)
+def test_reviewers_name_every_way_around_the_install_script_allowlist(name, setting):
+    """A PR cannot run install code through a pnpm setting or file the reviewers do not know."""
+    text = read(name)
+    part = (
+        section(text, "### 5. The v2 parts")
+        if name == "code-reviewer.md"
+        else section(text, "10. **The v2 web layer (T6.2).**")
+    )
+    assert setting in part
+
+
+def test_security_reviewer_keeps_the_build_scan_quiet():
+    """The build scan never prints the text it matched, so it cannot spread a key."""
+    part = section(read("security-reviewer.md"), "10. **The v2 web layer (T6.2).**")
+    assert (
+        "The scan reports only the file, the kind and, for a URL, its origin; for a key only the"
+        " pattern's name: a finding line that shows matched text is a finding (owner's rule 2)"
+    ) in part
 
 
 @pytest.mark.parametrize("name", REVIEWERS)

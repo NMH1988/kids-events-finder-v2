@@ -24,7 +24,7 @@ Keep the entry short and record what the code does not say: decisions, gotchas, 
 
 ## Entries
 
-- [2026-12-15 · T6.2 Reviewer agents know the v2 stack: TypeScript, pnpm and Caddy · PR pending (closes #3)](progress/2026-12-15-T6.2.md)
+- [2026-12-15 · T6.2 Reviewer agents know the v2 stack: TypeScript, pnpm and Caddy · PR #5 (closes #3)](progress/2026-12-15-T6.2.md)
 - [2026-12-15 · T6.1 v2 target architecture and slice 0 skeleton: ticket and criteria · PR #2 (refs #1)](progress/2026-12-15-T6.1.md)
 - [2026-11-28 · T2.3 Licences of bundled parts in every wheel: ticket and criteria · PR #59 (refs #58)](progress/2026-11-28-T2.3.md)
 - [2026-11-28 · T2.2 Licence decision for numpy, pillow and regex: ticket and criteria · PR #57 (refs #56)](progress/2026-11-28-T2.2.md)
