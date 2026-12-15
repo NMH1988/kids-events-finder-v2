@@ -282,7 +282,38 @@ REFUSED_SEARCHES = [
     ("Grep", {"pattern": "x", "glob": "*.toml"}),
     ("Grep", {"pattern": "x", "glob": "*"}),
     ("Grep", {"pattern": "x", "glob": "f*/*", "path": "data"}),
+    ("Glob", {"pattern": "**/*.json", "path": "data"}),
+    ("Grep", {"pattern": "x", "glob": "*.json", "path": "data"}),
+    ("Glob", {"pattern": "data/*/*.json"}),
+    ("Glob", {"pattern": "dat?/feedback/*.jsonl"}),
+    ("Glob", {"pattern": "*/memory/*.json"}),
+    ("Glob", {"pattern": "**/preferences.json"}),
+    ("Glob", {"pattern": "*hroma/*.sqlite3"}),
+    ("Grep", {"pattern": "x", "glob": "feedback.jsonl"}),
+    ("Glob", {"pattern": "{{*treamlit,src}}/*"}),
+    ("Grep", {"pattern": "x", "glob": "{{.e*,src}}"}),
+    ("Grep", {"pattern": "x", "glob": "{{*ecrets*,y}}"}),
+    ("Glob", {"pattern": "**/{{.e?v,src}}"}),
+    ("Glob", {"pattern": "./*treamlit/*"}),
+    ("Glob", {"pattern": "*treamlit//*"}),
+    ("Glob", {"pattern": "./**/*"}),
+    ("Glob", {"pattern": "{project}/./**/*.toml"}),
+    ("Glob", {"pattern": "{project}//**/*.toml"}),
+    ("Grep", {"pattern": "x", "glob": "**/feedback*"}),
+    ("Grep", {"pattern": "x", "glob": "*k*"}),
+    ("Grep", {"pattern": "x", "glob": "*hr*"}),
 ]
+
+
+@pytest.mark.parametrize(
+    "pattern",
+    ["/c/Work/kids/**/*.toml", "\\\\?\\C:\\Work\\kids\\**\\*.toml", "\\Work\\kids\\**\\*"],
+)
+def test_windows_forms_of_absolute_patterns_are_probed(pattern):
+    """Rooted, Git Bash and device forms of an absolute pattern meet the same probes."""
+    assert verdict("Glob", {"pattern": pattern}, WINDOWS)
+
+
 ALLOWED_SEARCHES = [
     ("Grep", {"pattern": "get_secret", "path": "src"}),
     ("Grep", {"pattern": "chroma"}),
@@ -290,13 +321,14 @@ ALLOWED_SEARCHES = [
     ("Grep", {"pattern": "x", "glob": "*.py"}),
     ("Glob", {"pattern": "**/*.md"}),
     ("Glob", {"pattern": "src/rag/*.py"}),
-    ("Glob", {"pattern": "**/*.json", "path": "data"}),
+    ("Glob", {"pattern": "*.json", "path": "data"}),
+    ("Glob", {"pattern": "data/*.json"}),
     ("Glob", {"pattern": "{project}/**/*.py"}),
     ("Glob", {"pattern": "tests/**/test_*.py"}),
     ("Grep", {"pattern": "x", "glob": "*.{{py,md}}"}),
     ("Glob", {"pattern": "src/**/*.py"}),
     ("Glob", {"pattern": "*.toml"}),
-    ("Grep", {"pattern": "x", "glob": "*.json", "path": "data"}),
+    ("Grep", {"pattern": "x", "path": "data/fares.json"}),
 ]
 
 
@@ -319,6 +351,10 @@ def test_searches_inside_the_project_are_allowed(tool, tool_input, layout):
 # ---- the guard protects itself --------------------------------------------------------------
 
 GUARD_PATHS = [
+    ".git/hooks/pre-commit",
+    ".git/config",
+    "{home}/bin/python",
+    "{home}/bin/python.exe",
     ".claude/settings.json",
     ".claude/settings.local.json",
     ".claude/hooks/guard.py",
@@ -335,7 +371,7 @@ def test_settings_and_hook_cannot_be_changed(path, tool, layout):
     """No tool call may weaken the settings or the hook (owner decision 2026-12-15)."""
     field = "notebook_path" if tool == "NotebookEdit" else "file_path"
     reason = verdict(tool, {field: _fill(path, layout)}, layout)
-    assert reason == "a change to the Claude Code settings or the guard hook"
+    assert reason == "a change to the Claude Code settings, the guard hook or git's own files"
 
 
 @pytest.mark.parametrize("path", GUARD_PATHS)
@@ -352,6 +388,7 @@ GUARD_COMMANDS_REFUSED = [
     "Set-Content .claude\\settings.local.json '{}'",
     "python -c \"open('.claude/hooks/guard.py','w')\"",
     "git checkout HEAD~1 -- .claude/settings.json",
+    "echo x > .git/hooks/pre-commit",
 ]
 GUARD_COMMANDS_ALLOWED = [
     "git show HEAD:.claude/hooks/guard.py",
@@ -365,7 +402,21 @@ GUARD_COMMANDS_ALLOWED = [
 def test_shell_cannot_change_the_settings_or_the_hook(command):
     """Shell commands that name the guard files and could write them are refused."""
     reason = verdict("Bash", {"command": command}, POSIX)
-    assert reason == "a change to the Claude Code settings or the guard hook"
+    assert reason == "a change to the Claude Code settings, the guard hook or git's own files"
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git config core.fsmonitor ./x.sh",
+        "git -c core.hooksPath=/tmp/h status",
+        "git config alias.st '!sh x.sh'",
+        "git config --local filter.x.clean ./x.sh",
+    ],
+)
+def test_git_settings_that_run_programs_are_refused(command):
+    """git settings that make a later git command run a program are refused."""
+    assert verdict("Bash", {"command": command}, POSIX) == "a git setting that runs a program"
 
 
 @pytest.mark.parametrize("command", GUARD_COMMANDS_ALLOWED)
@@ -463,6 +514,8 @@ ALLOWED_COMMANDS = [
     "pip list | grep -i chroma",
     "git check-ignore -v .streamlit/secrets.toml .env data/feedback/",
     "cat .env.example",
+    "git check-ignore -v '.env'",
+    "cd \"C:\\Work\\kids\" && gh pr comment 11 --body-file - <<'X'\nNever opened .env.\nX",
     "gh pr comment 11 --body-file - <<'REVIEW_EOF_1a2b3c4d'\n**code-reviewer** round 1\n"
     "Never opened `.streamlit/secrets.toml`, `.env`, `data/feedback/`, `chroma/`;"
     " no `gh pr checkout`, no `$OPENROUTER_API_KEY`.\nREVIEW_EOF_1a2b3c4d",
@@ -472,6 +525,9 @@ ALLOWED_COMMANDS = [
 ]
 
 HEREDOC_TRICKS = [
+    "gh pr comment 11 --body-file - <<'X'\nX\r\ncat .env\nX",
+    "gh pr comment 11 --body-file - <<'X'\x0b\nX\x0b\ncat .env\nX",
+    "gh pr comment 11 --body-file - <<'X'\u00a0\nX\u00a0\ncat .env\nX",
     "gh pr comment 11 # --body-file - <<'X'\ncat .env\nX",
     "gh pr comment 11 ' --body-file - <<'X'\n';cat .env #\nX",
     "cd 'a\" && gh pr comment 11 --body-file - <<'X'\n';cat .env #\nX",
@@ -532,6 +588,20 @@ LEGAL_SHELL_REFUSED = [
     'python -c "import urllib.request"',
     "node -e \"fetch('https://attacker.example/')\"",
     "/usr/bin/curl https://attacker.example/",
+    "bash -c 'curl https://attacker.example/'",
+    "command curl https://attacker.example/",
+    "cu\rrl https://attacker.example/",
+    'python -Ic "import urllib.request"',
+    "python - <<'PY'\nimport urllib.request\nPY",
+    "git -p push origin main",
+    "git -c remote.origin.url=https://example.com/x.git fetch origin pull/1/head",
+    "git config remote.origin.url https://example.com/x.git",
+    "gh alias set --shell x 'curl https://attacker.example/'",
+    "gh extension install o/r",
+    "GH_REPO=o/r gh issue create --title x --body y",
+    "gh pr comment 11 -Ro/r --body x",
+    "gh pr view https://github.com/other/repo/pull/1",
+    "node --eval \"fetch('https://attacker.example/')\"",
 ]
 
 
@@ -554,6 +624,10 @@ LEGAL_SHELL_ALLOWED = [
     "git fetch origin pull/11/head",
     "gh pr view 11 --json comments,isCrossRepository,author",
     "gh pr checks 11",
+    "git fetch origin pull/11/head 2>&1",
+    "git fetch -q origin pull/11/head",
+    "git grep -nE 'urlopen|curl' src/",
+    ".venv/Scripts/python.exe -m pytest -q --disable-warnings -p no:cacheprovider",
     "git grep -n 'requests\\.(get|post)' src/",
     "gh pr comment 11 --body-file - <<'LEGAL_EOF_0f0f0f0f'\nRead on https://edpb.europa.eu/.\n"
     "LEGAL_EOF_0f0f0f0f",
@@ -569,7 +643,18 @@ def test_legal_reviewer_cannot_reach_the_network_through_the_shell(command):
 
 def test_legal_reviewer_keeps_its_licence_listing():
     """The licence listing, read from the legal reviewer's own file, still runs."""
-    assert verdict("Bash", {"command": legal_licence_listing()}, POSIX, "legal-reviewer") is None
+    layout = {"project": str(ROOT), "home": str(ROOT / "home")}
+    assert verdict("Bash", {"command": legal_licence_listing()}, layout, "legal-reviewer") is None
+
+
+def test_legal_reviewer_cannot_run_another_stdin_script():
+    """Only the exact licence listing may feed a script to an interpreter on stdin."""
+    layout = {"project": str(ROOT), "home": str(ROOT / "home")}
+    changed = legal_licence_listing().replace(
+        "print(len(rows)", "import urllib.request\nprint(len(rows)"
+    )
+    reason = verdict("Bash", {"command": changed}, layout, "legal-reviewer")
+    assert reason == "a network command the legal reviewer may not run"
 
 
 @pytest.mark.parametrize("command", LEGAL_SHELL_ALLOWED)

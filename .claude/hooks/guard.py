@@ -55,18 +55,31 @@ EUR_LEX_QUERY = re.compile(r"uri=CELEX:[0-9A-Z()]+")
 PYPI_PATH = re.compile(r"/pypi/[A-Za-z0-9._-]+/json")
 # Shell commands that reach the network other than through git and gh's PR commands: the legal
 # reviewer may not run them, so its allowlist cannot be bypassed through the shell.
-_GIT = r"\bgit(?:\s+-[a-z]\s+\S+|\s+--\S+)*\s+"
+_GIT = r"\bgit(?:\s+-c\s+\S+|\s+-[a-z]+|\s+--\S+)*\s+"
+_NET_WORDS = (
+    r"curl|wget|iwr|irm|invoke-webrequest|invoke-restmethod|start-bitstransfer|certutil|bitsadmin"
+    r"|nc|ncat|netcat|telnet|ssh|scp|sftp|ftp|rsync|socat|nslookup|dig"
+)
+_INTERPRETERS = r"python3?|py|deno|perl|ruby|php|powershell|pwsh|cmd|bash|sh|zsh|dash|ksh"
 LEGAL_SHELL_NETWORK = re.compile(
-    r"(?:^|[;&|(`\n]|\$\()\s*(?:[^\s;&|]*/)?(?:curl|wget|iwr|irm|invoke-webrequest"
-    r"|invoke-restmethod|start-bitstransfer|certutil|bitsadmin|nc|ncat|netcat|telnet|ssh|scp|sftp"
-    r"|ftp|rsync|socat|nslookup|dig)(?:\.exe)?\b"
-    r"|(?:^|[;&|(`\n]|\$\()\s*(?:[^\s;&|]*/)?(?:python3?|py|node|deno|perl|ruby|php|powershell"
-    r"|pwsh|cmd)(?:\.exe)?(?:\s+-[^\s]+)*\s+[-/](?:c|e|command|encodedcommand|ec)\b"
-    r"|\bgh\s+(?:gist|api|release|repo|secret|variable|workflow|run|browse)\b"
-    r"|\bgh\b[^;&|\n]*\s(?:-r|--repo)(?:[\s=]|$)"
-    r"|" + _GIT + r"(?:push|pull|remote|clone|ls-remote|submodule|archive\s+--remote)\b"
-    r"|" + _GIT + r"fetch\b(?!\s+origin\s+pull/\d+/head\s*(?:$|[;&|)\n]))"
+    r"(?<![a-z0-9_.-])(?:" + _NET_WORDS + r")(?:\.exe)?(?![a-z0-9_.-])"
+    r"|(?<![a-z0-9_.-])(?:" + _INTERPRETERS + r")(?:\.exe)?(?:\s+-\S+)*?"
+    r"\s+(?:-[a-z]*[ce][a-z]*|--eval|/c|-command|-encodedcommand)(?![a-z0-9_-])"
+    r"|(?<![a-z0-9_.-])node(?:\.exe)?(?:\s+-\S+)*?\s+(?:-[a-z]*[cep][a-z]*|--eval|--print)"
+    r"(?![a-z0-9_-])"
+    r"|(?<![a-z0-9_.-])gh_[a-z_]+="
+    r"|" + _GIT + r"(?:push|pull|remote|clone|ls-remote|submodule|config|archive\s+--remote)\b"
+    r"|\bgit(?:\s+-\S+)*?\s+-c\s"
+    r"|" + _GIT + r"fetch\b(?!(?:\s+-q|\s+--quiet)*\s+origin\s+pull/\d+/head(?:\s+-q|\s+--quiet)*"
+    r"(?:\s*\d?>&?\s*[a-z0-9/_.-]+)*\s*(?:$|[;&|)\n]))"
     r"|-m\s+http\.server"
+)
+# The only gh commands the legal reviewer runs (its rules): reading and commenting on a PR or issue.
+LEGAL_GH = re.compile(r"gh\s+(?:pr|issue)\s+(?:view|diff|checks|list|comment)\b")
+LEGAL_GH_OFF_REPO = re.compile(r"\s(?:-r\S*|--repo\b)|https?://")
+# An interpreter reading its script from stdin ("python -" or a heredoc).
+STDIN_SCRIPT = re.compile(
+    r"(?<![a-z0-9_.-])(?:" + _INTERPRETERS + r"|node)(?:\.exe)?(?:\s+-\S+)*?\s+(?:-(?:\s|$)|<<)"
 )
 
 # Names of never-open paths inside a shell command, a Grep glob or a Glob pattern.
@@ -145,19 +158,23 @@ PR_CHECKOUTS = [
 # Text sent on stdin through a quoted heredoc to a command that only stores it (a PR comment,
 # a PR or issue body, a commit message) is data, not a command: only its first line is judged.
 _WORD = r"(?:[^\s<>;&|`$()'\"#\\]|'[^'\n]*'|\"[^\"\n`$\\]*\")"
+_DQ_PATH = r"\"(?:[^\"\n`$\\]|\\(?![\\\"`$\n]))*\""
 DATA_SINK = re.compile(
-    r"(?:cd\s+(?:'[^'\n]*'|\"[^\"\n`$\\]*\"|[A-Za-z0-9._/~:-]+)\s*&&\s*)?"
-    r"(?:gh\s+(?:pr|issue)\s+(?:comment|create|edit)|git\s+commit)"
-    r"(?:\s+" + _WORD + r"+)*?"
-    r"\s+(?:--body-file|-F|--file)[ =]-\s*<<(-?)'([A-Za-z0-9_]+)'\s*",
+    r"(?:cd[ \t]+(?:'[^'\n]*'|" + _DQ_PATH + r"|[A-Za-z0-9._/~:-]+)[ \t]*&&[ \t]*)?"
+    r"(?:gh[ \t]+(?:pr|issue)[ \t]+(?:comment|create|edit)|git[ \t]+commit)"
+    r"(?:[ \t]+" + _WORD + r"+)*?"
+    r"[ \t]+(?:--body-file|-F|--file)[ =]-[ \t]*<<(-?)'([A-Za-z0-9_]+)'[ \t]*",
 )
 # git check-ignore only reports whether a path is ignored; it never reads the file.
+_PLAIN_PATH = r"(?:[A-Za-z0-9._/~-]+|'[A-Za-z0-9._/~-]+'|\"[A-Za-z0-9._/~-]+\")"
 CHECK_IGNORE = re.compile(
-    r"git[ \t]+check-ignore(?:[ \t]+-{1,2}[a-z-]+)*(?:[ \t]+[A-Za-z0-9._/~-]+)+"
+    r"git[ \t]+check-ignore(?:[ \t]+-{1,2}[a-z-]+)*(?:[ \t]+" + _PLAIN_PATH + r")+"
 )
+# Characters a shell may drop or keep where Python's split and strip see something else.
+ODD_CHARACTERS = re.compile(r"[^\S \t\n]|[\x00-\x08\x0e-\x1f\x7f]")
 _PATH_ERRORS = (OSError, ValueError)
-# A shell command that names the settings or this hook and could change them.
-GUARD_FILES = re.compile(r"\.claude/(?:settings[^/\s'\"]*\.json|hooks)")
+# A shell command that names the settings, this hook or git's command hooks and could change them.
+GUARD_FILES = re.compile(r"\.claude/(?:settings[^/\s'\"]*\.json|hooks)|\.git/(?:hooks|config)\b")
 WRITES = re.compile(
     r"(?<![-=])>|\b(?:sed|perl)\b[^;&|\n]*\s-[a-z]*i"
     r"|" + _START + r"(?:tee|cp|copy|mv|move|rm|del|erase|ren|rename|truncate|ln|mklink|chmod"
@@ -165,6 +182,17 @@ WRITES = re.compile(
     r"|mi|copy-item|cpi|rename-item|rni|clear-content|clc|python|python3|py|node|powershell|pwsh"
     r"|bash|sh|cmd)\b"
     r"|" + _GIT + r"(?:checkout|restore|reset|rm|mv|apply|am|stash|switch|merge|pull|rebase)\b"
+)
+# git settings that make a later git command run a program.
+GIT_RUNNERS = re.compile(
+    r"\bgit\b[^;&|\n]*?\s(?:config\b[^;&|\n]*|-c\s+)(?:core\.(?:fsmonitor|hookspath|sshcommand"
+    r"|pager|editor|askpass)|alias\.|filter\.|credential\.helper|diff\.[^\s=]*\.textconv"
+    r"|include\.path|includeif\.)"
+)
+INTERPRETER_NAMES = frozenset(
+    f"{name}{suffix}"
+    for name in ("python", "python3", "py", "pythonw")
+    for suffix in ("", ".exe", ".bat", ".cmd", ".ps1", ".sh", ".com")
 )
 
 
@@ -245,9 +273,13 @@ def never_open(parts: list[str], home_parts: list[str]) -> str | None:
 
 
 def guard_file(parts: list[str]) -> bool:
-    """Tell whether a resolved path is Claude Code's settings or this hook, in any checkout."""
+    """Tell whether a path is the settings, this hook, git's own files or a python to shadow."""
+    if parts and parts[-1] in INTERPRETER_NAMES:
+        return True
     for i, part in enumerate(parts[:-1]):
         following = parts[i + 1]
+        if part == ".git":
+            return True
         if part == ".claude" and (
             following == "hooks"
             or (following.startswith("settings") and following.endswith(".json"))
@@ -264,9 +296,15 @@ def _named(text: str, rules: list[tuple[re.Pattern[str], str]]) -> str | None:
     return None
 
 
+def _clean(text: str) -> str:
+    """Drop the characters a shell drops (CR, controls) and make other blanks plain spaces."""
+    text = re.sub(r"[\x00-\x08\x0b-\x1f\x7f]", "", text.replace("\r", ""))
+    return re.sub(r"[^\S\n\t]", " ", text)
+
+
 def _fold(text: str) -> str:
-    """Lower-case a command or pattern and turn backslashes into slashes."""
-    return text.lower().replace("\\", "/")
+    """Lower-case a command or pattern, drop odd characters and turn backslashes into slashes."""
+    return _clean(text).lower().replace("\\", "/")
 
 
 def check_file(raw: str, cwd: str, home: str, writes: bool = False) -> str | None:
@@ -279,7 +317,7 @@ def check_file(raw: str, cwd: str, home: str, writes: bool = False) -> str | Non
     if hit:
         return f"never-open path ({hit})"
     if writes and guard_file(parts):
-        return "a change to the Claude Code settings or the guard hook"
+        return "a change to the Claude Code settings, the guard hook or git's own files"
     return None
 
 
@@ -299,13 +337,14 @@ def check_search(tool_input: dict, tool: str, cwd: str, home: str, project: str)
     if parts[: len(project_parts)] != project_parts:
         return "a search outside the project folder"
     pattern = tool_input.get("glob" if tool == "Grep" else "pattern") or ""
-    folded = _fold(str(pattern))
+    folded = _fold(str(pattern)).strip()
+    if not folded:
+        return None
     label = _named(folded, NAMED_PATHS) or _named(folded, GLOB_EXTRA)
     if label:
         return f"never-open path ({label})"
     if PARENT.search(folded):
         return "a search outside the project folder"
-    prefix = ""
     if _is_absolute(folded) or folded.startswith("~"):
         problem = path_problem(folded)
         if problem:
@@ -315,32 +354,38 @@ def check_search(tool_input: dict, tool: str, cwd: str, home: str, project: str)
         absolute = canonical(directory, cwd, home)
         if len(absolute) < len(project_parts) or absolute[: len(project_parts)] != project_parts:
             return "a search outside the project folder"
-        if folded.startswith("~"):
-            folded = _fold(home) + folded[1:]
-        root = folded.split("/", 1)[0]
-        prefix = (root + "/" if root else "/") + "/".join(project_parts[1 if root else 0 :]) + "/"
-    basename_only = tool == "Grep" and "/" not in folded
-    if parts[-1:] == ["data"] and not basename_only:
-        folded = "data/" + folded
-    return pattern_problem(folded, prefix, basename_only)
+        relative = "/".join([*absolute[len(project_parts) :], folded[len(directory) :]])
+    elif tool == "Grep" and "/" not in folded:
+        return pattern_problem(folded, basename_only=True)
+    else:
+        relative = "/".join([*parts[len(project_parts) :], folded])
+    return pattern_problem(posixpath.normpath("/" + relative).lstrip("/"))
 
 
 # Paths a search pattern is tried against; a wildcard may match a leading dot.
+_STORED = ("data/feedback", "data/eval_runs", "data/memory", "chroma", "chroma/x")
+_EXTENSIONS = ("", ".json", ".jsonl", ".csv", ".sqlite3", ".bin", ".pickle", ".parquet", ".txt")
 PROBES = (
+    ".streamlit",
     ".streamlit/secrets.toml",
     ".streamlit/x",
     ".env",
     ".env.local",
-    "data/feedback/x",
-    "data/eval_runs/x",
-    "data/memory/x",
-    "chroma/x",
+    ".env.x",
+    "data/feedback/feedback.jsonl",
+    "data/memory/preferences.json",
+    "chroma/chroma.sqlite3",
+    *_STORED,
+    *(f"{folder}/x{ext}" for folder in _STORED for ext in _EXTENSIONS),
 )
-KEY_NAMES = ("secrets.toml", ".env", ".env.local")
+# Names ripgrep tries a glob without a slash against, at any depth.
+BASENAMES = frozenset(
+    [probe.rsplit("/", 1)[-1] for probe in PROBES] + ["data", "feedback", "eval_runs", "memory"]
+)
 
 
-def _glob_regex(pattern: str) -> re.Pattern[str] | None:
-    """Translate a glob into a regex whose wildcards also match a leading dot, or None."""
+def _glob_source(pattern: str) -> str | None:
+    """Translate a glob into regex source whose wildcards also match a leading dot, or None."""
     out, i = [], 0
     while i < len(pattern):
         char = pattern[i]
@@ -366,34 +411,49 @@ def _glob_regex(pattern: str) -> re.Pattern[str] | None:
             i = end + 1
             continue
         elif char == "{":
-            end = pattern.find("}", i)
-            if end < 0:
+            end, depth, options, start = i + 1, 1, [], i + 1
+            while end < len(pattern) and depth:
+                if pattern[end] == "{":
+                    depth += 1
+                elif pattern[end] == "}":
+                    depth -= 1
+                elif pattern[end] == "," and depth == 1:
+                    options.append(pattern[start:end])
+                    start = end + 1
+                end += 1
+            if depth:
                 return None
-            options = pattern[i + 1 : end].split(",")
-            out.append("(?:" + "|".join(re.escape(o) for o in options) + ")")
-            i = end + 1
+            options.append(pattern[start : end - 1])
+            sources = [_glob_source(option) for option in options]
+            if any(source is None for source in sources):
+                return None
+            out.append("(?:" + "|".join(sources) + ")")
+            i = end
             continue
         else:
             out.append(re.escape(char))
         i += 1
-    try:
-        return re.compile("".join(out))
-    except re.error:
-        return None
+    return "".join(out)
 
 
-def pattern_problem(folded: str, prefix: str = "", basename_only: bool = False) -> str | None:
+def pattern_problem(folded: str, basename_only: bool = False) -> str | None:
     """Refuse a Grep glob or Glob pattern that matches a never-open path or uses short names."""
     if any(SHORT_NAME.search(segment) for segment in folded.split("/")):
         return "a short (8.3) file name"
-    regex = _glob_regex(folded)
+    source = _glob_source(folded)
+    try:
+        regex = re.compile(source) if source is not None else None
+    except re.error:
+        regex = None
     if regex is None:
         return "a pattern that could reach a never-open path"
     if basename_only:
-        candidates = [*KEY_NAMES, "x"]
+        candidates = list(BASENAMES)
     else:
-        nested = [lead + probe for probe in PROBES for lead in ("", "x/", "x/y/")]
-        candidates = [prefix + path for path in nested]
+        fixed = GLOB_CHARS.split(folded, maxsplit=1)[0]
+        base = fixed.rsplit("/", 1)[0] + "/" if "/" in fixed else ""
+        leads = ("", "x/", "x/y/", base, base + "x/")
+        candidates = [lead + probe for probe in PROBES for lead in leads]
     if any(regex.fullmatch(candidate) for candidate in candidates):
         return "a pattern that could reach a never-open path"
     return None
@@ -401,10 +461,12 @@ def pattern_problem(folded: str, prefix: str = "", basename_only: bool = False) 
 
 def shell_to_check(command: str) -> str:
     """Return what the shell rules judge: the command, or only the first line of a data heredoc."""
+    if ODD_CHARACTERS.search(command):
+        return command
     if "\n" not in command.strip() and CHECK_IGNORE.fullmatch(command.strip()):
         return ""
     lines = command.split("\n")
-    head = DATA_SINK.fullmatch(lines[0].strip())
+    head = DATA_SINK.fullmatch(lines[0].strip(" \t"))
     if not head:
         return command
     strip_tabs, delimiter = head.group(1) == "-", head.group(2)
@@ -419,11 +481,49 @@ def check_shell(command: str) -> str | None:
     """Refuse a shell command that names a never-open path, dumps keys or checks out a PR."""
     folded = _fold(shell_to_check(command))
     if GUARD_FILES.search(folded) and WRITES.search(folded):
-        return "a change to the Claude Code settings or the guard hook"
+        return "a change to the Claude Code settings, the guard hook or git's own files"
+    if GIT_RUNNERS.search(folded):
+        return "a git setting that runs a program"
     label = _named(folded, NAMED_PATHS) or _named(folded, SHELL_CHROMA)
     if label:
         return f"never-open path ({label})"
     return _named(folded, KEY_DUMPS) or _named(folded, PR_CHECKOUTS)
+
+
+def licence_listing(project: str) -> str | None:
+    """Return the legal reviewer's licence-listing command as its agent file writes it."""
+    try:
+        text = Path(project, ".claude", "agents", "legal-reviewer.md").read_text(encoding="utf-8")
+        start = text.index(".venv/Scripts/python.exe -I -B - <<'PY'")
+        return text[start : text.index("\nPY\n", start) + 3]
+    except _PATH_ERRORS:
+        return None
+
+
+def check_legal_shell(command: str, project: str) -> str | None:
+    """Refuse a legal-reviewer shell command that could reach the network."""
+    judged = _clean(shell_to_check(command)).lower()
+    for variant in (judged.replace("\\", "/"), judged.replace("\\", "")):
+        refused_here = _legal_network(variant, command, project)
+        if refused_here:
+            return refused_here
+    return None
+
+
+def _legal_network(judged: str, command: str, project: str) -> str | None:
+    """Refuse one spelling of a legal-reviewer command that could reach the network."""
+    refused = "a network command the legal reviewer may not run"
+    # A quoted string with a blank or shell operator inside is an argument, not a command.
+    bare = re.sub(r"'[^'\n]*[\s|;&<>()][^'\n]*'|\"[^\"\n]*[\s|;&<>()][^\"\n]*\"", "_", judged)
+    bare = re.sub(r"[\"']", "", bare)
+    if LEGAL_SHELL_NETWORK.search(bare):
+        return refused
+    for match in re.finditer(r"(?<![a-z0-9_.-])gh(?:\.exe)?\b[^;&|\n]*", bare):
+        if not LEGAL_GH.match(match.group(0)) or LEGAL_GH_OFF_REPO.search(match.group(0)):
+            return refused
+    if STDIN_SCRIPT.search(bare) and _clean(command).strip() != licence_listing(project):
+        return refused
+    return None
 
 
 def check_legal_fetch(url: str) -> str | None:
@@ -463,9 +563,10 @@ def check(event: dict, project: str, home: str) -> str | None:
         return check_search(tool_input, tool, cwd, home, project)
     if tool in SHELL_TOOLS:
         command = str(tool_input.get("command") or "")
-        bare = re.sub(r"[\"'\\]", "", shell_to_check(command).lower())
-        if event.get("agent_type") == LEGAL_REVIEWER and LEGAL_SHELL_NETWORK.search(bare):
-            return "a network command the legal reviewer may not run"
+        if event.get("agent_type") == LEGAL_REVIEWER:
+            refused = check_legal_shell(command, project)
+            if refused:
+                return refused
         return check_shell(command)
     if tool == "WebFetch" and event.get("agent_type") == LEGAL_REVIEWER:
         return check_legal_fetch(str(tool_input.get("url") or ""))
