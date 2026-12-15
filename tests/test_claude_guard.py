@@ -442,6 +442,8 @@ def test_shell_can_still_read_the_settings_and_the_hook(command):
 # ---- Bash and PowerShell --------------------------------------------------------------------
 
 REFUSED_COMMANDS = [
+    "git --attr-source x credential fill",
+    "git --namespace -a credential fill",
     "echo url=https://github.com | gh auth git-credential get",
     "git-credential-manager get",
     "git --git-dir .git credential fill",
@@ -631,6 +633,14 @@ LEGAL_SHELL_REFUSED = [
     " export GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0; git fetch origin pull/1/head",
     "printf -v GIT_DIR ../o/.git; export GIT_DIR; git fetch origin pull/1/head",
     "declare GH_HOST; export GH_HOST",
+    "no_proxy=github.com gh pr view 11",
+    "cu``rl https://x.example/",
+    "cu`true`rl https://x.example/",
+    "{cu,}rl https://x.example/",
+    "HOME=/tmp/h git fetch origin pull/1/head",
+    "XDG_CONFIG_HOME=/tmp/h git fetch origin pull/1/head",
+    "printf '[http]' > /tmp/h/.gitconfig",
+    "git show HEAD:README.md 2>/tmp/x",
     "export GIT$'_'CONFIG_COUNT=1; git fetch origin pull/1/head",
     'export GIT$"_"DIR=../o/.git; git fetch origin pull/1/head',
     "export GIT${U}_DIR=../o/.git; git fetch origin pull/1/head",
@@ -691,6 +701,8 @@ LEGAL_SHELL_ALLOWED = [
     "gh pr comment 11 --body-file - <<'LEGAL_EOF_0f0f0f0f'\n"
     + "| 1 | NOTE | 2.9 | A finding of the legal review. |\n" * 120
     + "LEGAL_EOF_0f0f0f0f",
+    "gh pr comment 11 --body-file - <<'LEGAL_EOF_0f0f0f0f'\nSearched `^GIT_[A-Z]+$` and"
+    " ${HOME}.\nLEGAL_EOF_0f0f0f0f",
 ]
 
 
@@ -907,6 +919,10 @@ TOO_LONG = "a command too long for the guard to judge"
 # Each crafted input with the verdicts it may get: (None, COMPLEX) where the probe loop's deadline
 # decides, so a fast wrong "allow" of a refused input still fails the test.
 SLOW_INPUTS = [
+    ("Bash", {"command": "git" + " --namespace -a" * 24 + " x credential"}, None, (None,)),
+    ("Bash", {"command": "git" + " --namespace -a" * 24 + " x"}, "legal-reviewer", (None,)),
+    ("Bash", {"command": "git" + " --git-dir" * 45 + " :credential"}, None, (None,)),
+    ("Bash", {"command": "git" + " --git-dir" * 45 + " x"}, "legal-reviewer", (None,)),
     ("Bash", {"command": "git check-ignore" + " ---" * 30 + "; cat .env"}, None, (OPEN,)),
     ("Bash", {"command": "git" + " -c" * 45 + " x; git checkout FETCH_HEAD"}, None, (CHECKOUT,)),
     ("Bash", {"command": "git check-ignore" + " -a" * 995 + "; cat .env"}, None, (OPEN,)),
