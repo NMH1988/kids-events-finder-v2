@@ -61,7 +61,10 @@ EUR_LEX_QUERY = re.compile(r"uri=CELEX:[0-9A-Z()]+")
 PYPI_PATH = re.compile(r"/pypi/[A-Za-z0-9._-]+/json")
 # Shell commands that reach the network other than through git and gh's PR commands: the legal
 # reviewer may not run them, so its allowlist cannot be bypassed through the shell.
-_GIT = r"(?<![a-z0-9_.-])git(?:\.exe)?(?:\s+-c\s+\S+|\s+-(?!c(?:\s|$))[a-z]+|\s+--\S+)*\s+"
+_GIT = (
+    r"(?<![a-z0-9_.-])git(?:\.exe)?(?:\s+-c\s+\S+|\s+-(?!c(?:\s|$))[a-z]+"
+    r"|\s+--(?:git-dir|work-tree|namespace|config-env)\s+\S+|\s+--\S+)*\s+"
+)
 _NET_WORDS = (
     r"curl|wget|iwr|irm|invoke-webrequest|invoke-restmethod|start-bitstransfer|certutil|bitsadmin"
     r"|nc|ncat|netcat|telnet|ssh|scp|sftp|ftp|rsync|socat|nslookup|dig"
@@ -72,7 +75,7 @@ LEGAL_SHELL_NETWORK = re.compile(
     r"|(?<![a-z0-9_.-])(?:" + _INTERPRETERS + r")(?:\.exe)?(?:\s+-\S+)*?"
     r"\s+(?:-[a-z]*[ce]|--eval\b|/c\b|-command\b|-encodedcommand\b)"
     r"|(?<![a-z0-9_.-])node(?:\.exe)?(?:\s+-\S+)*?\s+(?:-[a-z]*[cep]|--eval\b|--print\b)"
-    r"|(?<![a-z0-9_.-])(?:gh|git)_[a-z0-9_]+"
+    r"|(?<![a-z0-9_.-])(?:gh|git)_[a-z0-9_]+|(?<![a-z0-9_.-])(?:https?|all|no)_proxy\b"
     r"|" + _GIT + r"(?:push|pull|remote|clone|ls-remote|submodule|config|archive\s+--remote)\b"
     r"|" + _GIT + r"fetch\b(?!(?:\s+-q|\s+--quiet)*\s+origin\s+pull/\d+/head(?:\s+-q|\s+--quiet)*"
     r"(?:(?:\s+\d>|\s*>)&?\s*[a-z0-9/_.-]+){0,3}\s*(?:$|[;&|)\n]))"
@@ -172,7 +175,15 @@ PR_CHECKOUTS = [
 # rule must occur in the same segment, and the cheap pattern comes first so the costly one runs
 # only on a segment that already has the cheap one.
 SEGMENT_RULES = [
-    ((re.compile(r"\bcredential\b"), re.compile(_GIT + r"credential\b")), "printing a token"),
+    (
+        (
+            re.compile(r"\bcredential\b"),
+            re.compile(
+                _GIT + r"credential\b|(?<![a-z0-9_.-])(?:git-credential|gh(?:\.exe)?\s+auth)"
+            ),
+        ),
+        "printing a token",
+    ),
     (
         (re.compile(r"(?<![a-z0-9_.-])git_config_(?:count|parameters|key_\d+|value_\d+)\b"),),
         "a git setting that runs a program",
@@ -600,6 +611,8 @@ def check_legal_shell(command: str, project: str) -> str | None:
         return refused  # only its licence listing may span lines
     if re.search(r"\\['\"]", raw):
         return refused  # an escaped quote changes which quotes pair up
+    if "$" in raw:
+        return refused  # a variable or $'...' quoting can spell any name
     for spelling in (raw.replace("\\", "/"), raw.replace("\\", "")):
         unquoted = re.sub(
             r"[\"']", "", re.sub(r"'[^'\n]*'|\"[^\"\n]*\"", _blank_argument, spelling)
