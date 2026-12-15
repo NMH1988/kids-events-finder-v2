@@ -82,7 +82,7 @@ Deadline: **2026-12-16** (Capstone review). The owner tasks O1-O7 come first for
 | [T5.14](tickets/T5.14.md) | Feedback row with an honest share state | S | T5.12 | todo |
 | [T3.1](tickets/T3.1.md) | Before a public deployment: AI provider with a DPA | M | none | todo |
 | [T3.2](tickets/T3.2.md) | Datenschutzerklärung and Impressum | M | T3.1 | todo |
-| [T3.3](tickets/T3.3.md) | Invite codes and rate limits | M | none | todo |
+| [T3.3](tickets/T3.3.md) | Invite codes and rate limits | M | none | in review |
 | [T3.4](tickets/T3.4.md) | Replace Transitous, then decide on a private repository | L | none | todo |
 | [T4.1](tickets/T4.1.md) | Switch the front end to a PWA | L | none | todo |
 | [T4.2](tickets/T4.2.md) | Activity variety suggestions | L | T4.1 | todo |

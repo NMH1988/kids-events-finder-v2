@@ -56,7 +56,7 @@ After each review check with `gh pr view <n> --json comments` that the report is
 
 ## Commands (from this folder, Python 3.14 venv)
 - Install: `.venv/Scripts/python.exe -m pip install -e ".[dev]"`
-- Run: `.venv/Scripts/streamlit.exe run app.py`
+- Run: `.venv/Scripts/streamlit.exe run app.py` (the chat needs an invite code: the owner runs `.venv/Scripts/python.exe -m scripts.invite_codes create`; Claude never runs `create` on the real store, since the code would show in the conversation, and never opens `data/invites/`)
 - Build index (needs key): `.venv/Scripts/python.exe -m scripts.build_index`
 - Test / lint: `.venv/Scripts/python.exe -m pytest -q`, `.venv/Scripts/ruff.exe check .`
 - CI (`.github/workflows/ci.yml`) runs `ruff check`, `ruff format --check` and pytest on every push to `main` and every PR.

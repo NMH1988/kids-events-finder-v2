@@ -11,6 +11,21 @@ from src.tools.external import (
 )
 
 
+def invite_note() -> str:
+    """Return the privacy line on invite codes, or nothing when codes are switched off (T3.3)."""
+    if not config.INVITE_CODES_REQUIRED:
+        return ""
+    return (
+        "\n- The chat needs an invite code. To limit costs, the app keeps only a scrambled form of "
+        "the code (a hash), the day it was created, and the last day it was used with how many "
+        "questions and decisions it was used for that day (at most "
+        f"{config.INVITE_DAILY_LIMIT_PER_CODE} a day per code and "
+        f"{config.INVITE_DAILY_LIMIT_PER_SESSION} per browser session). Your browser session's "
+        "count is kept only while the session is open. The app does not record who uses a code, "
+        "and the record is deleted when the code is withdrawn."
+    )
+
+
 def render_about() -> None:
     """Explain the pipeline, the human-in-the-loop step, privacy and attributions."""
     st.markdown(
@@ -60,7 +75,7 @@ talking to an AI assistant, and every answer is labelled as AI-generated.
 - The app does not judge safety; parents stay responsible for supervising their children.
 
 ### Privacy
-- No account, no tracking, no cookies for advertising or analytics.
+- No account, no tracking, no cookies for advertising or analytics.{invite_note()}
 - Children are described only as "Child 1", "Child 2" with an age group; the app never asks for
   names, exact ages or health information. A simple check tries to stop messages that contain
   them, or contact details, before anything is sent; it cannot catch every wording, so please

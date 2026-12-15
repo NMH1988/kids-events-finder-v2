@@ -80,11 +80,13 @@ python -m venv .venv
 .venv\Scripts\python.exe -m pip install -e ".[dev]"
 copy .streamlit\secrets.toml.example .streamlit\secrets.toml   # then add your keys
 .venv\Scripts\python.exe -m scripts.build_index                 # embeds the knowledge base
+.venv\Scripts\python.exe -m scripts.invite_codes create         # prints a chat invite code once
 .venv\Scripts\streamlit.exe run app.py
 ```
 
 - `OPENROUTER_API_KEY` is required for the chat and the index. `TICKETMASTER_API_KEY` is optional (free at developer.ticketmaster.com); without it, live event search is off.
 - Without any key, the Browse tab still works.
+- The chat asks for an invite code (also locally): the app stores only its hash and counts the model steps per code and per browser session each day (limits in `src/config.py`). `python -m scripts.invite_codes list` shows the codes by short id, `revoke <id>` withdraws one.
 
 ## Tests and evaluation
 
@@ -118,12 +120,13 @@ src/rag/               Chroma index and the advanced retriever
 src/tools/             tool schemas (validated) and external service calls
 src/grounding.py       link verification
 src/memory.py          long-term memory (LangGraph store saved to a local file, opt-in)
+src/access.py          invite codes (hashes only) and daily step limits per code and session
 src/knowledge.py       curated knowledge base model and filters
 src/fares.py           regional train ticket comparison (rules from data/fares.json)
 src/budget.py          trip budget check
 src/prompts/           system prompt
 data/                  knowledge_base.json, fares.json, eval_questions.json
-scripts/               build_index, evaluate_retrieval, evaluate_agent, check_links
+scripts/               build_index, evaluate_retrieval, evaluate_agent, check_links, invite_codes
 tests/                 offline tests (pytest)
 docs/                  ethics, evaluation, capstone checklist, presentation outline
 ```

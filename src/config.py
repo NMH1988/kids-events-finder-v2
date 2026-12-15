@@ -11,6 +11,9 @@ EVAL_QUESTIONS_FILE = DATA_DIR / "eval_questions.json"
 FEEDBACK_FILE = DATA_DIR / "feedback" / "feedback.jsonl"
 # Long-term memory (T5.11): the family's preferences, kept only on this computer (gitignored).
 MEMORY_FILE = DATA_DIR / "memory" / "preferences.json"
+# Invite codes: only their hashes, creation days, last days of use and those days' step counts
+# (T3.3, src/access.py).
+INVITE_CODES_FILE = DATA_DIR / "invites" / "codes.json"
 EVAL_RESULTS_DIR = DATA_DIR / "eval_runs"
 CHROMA_DIR = ROOT / "chroma"
 CHROMA_COLLECTION = "kid_places"
@@ -58,6 +61,10 @@ QUIET_LOGGERS: tuple[str, ...] = (
 # --- Agent ---
 # LangGraph counts every node visit; this bounds one turn's agent <-> tool loop.
 AGENT_RECURSION_LIMIT = 16
+# Most tool calls one model message may run; the rest are dropped before review or run, so one
+# counted step (T3.3) has a bounded cost: within AGENT_RECURSION_LIMIT at most 8 model calls and
+# 40 tool runs, each search with its helper and embedding calls (security review T3.3, round 2).
+MAX_TOOL_CALLS_PER_MESSAGE = 5
 # Tools that send data outside the app need the user's approval (human in the loop).
 # `check_budget` stays inside the app but also pauses: the parent fills in the prices
 # (entry fees, food) that no open data source provides. The knowledge base search and the
@@ -154,6 +161,26 @@ FORWARDING_HEADER_PREFIXES: tuple[str, ...] = (
 )
 # A memory file larger than this is treated as broken (it holds at most nine short entries).
 MAX_MEMORY_FILE_BYTES = 64_000
+# Invite codes and daily limits (T3.3, LEGAL_COMPLIANCE 2.9): the chat runs a model step (a new
+# question or an approval decision) only for a session with a valid code, and only while both
+# daily limits (UTC days) allow it. Required by default, also locally, so an app exposed by
+# mistake cannot spend the AI key (owner decision 2026-12-15); setting it to False is the rollback.
+INVITE_CODES_REQUIRED = True
+INVITE_DAILY_LIMIT_PER_CODE = 30
+INVITE_DAILY_LIMIT_PER_SESSION = 15
+# Random bytes in a new code (secrets.token_urlsafe): 128 bits, so its stored hash cannot be
+# reversed by guessing.
+INVITE_CODE_BYTES = 16
+# Longest text the invite form accepts, checked on the server too (2.9); a code has 22 characters.
+INVITE_CODE_MAX_CHARS = 64
+# The owner's list shows this many characters of a code's hash as its id; revoking needs at least
+# INVITE_REVOKE_MIN_CHARS of them, so a typo cannot match several codes.
+INVITE_ID_CHARS = 12
+INVITE_REVOKE_MIN_CHARS = 8
+# On Linux and macOS the store's lock is tried this often, this many seconds apart, before a step
+# is refused as "busy" (Windows' own lock call waits about as long, about 10 seconds).
+INVITE_LOCK_ATTEMPTS = 100
+INVITE_LOCK_WAIT_SECONDS = 0.1
 # Short-term memory: the earlier turns sent to the model are trimmed to about this many tokens;
 # the latest question and its tool results are always sent whole.
 MAX_HISTORY_TOKENS = 16000
