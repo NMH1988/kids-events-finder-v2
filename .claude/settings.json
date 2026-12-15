@@ -14,7 +14,9 @@
       "Read(//**/data/memory/**)",
       "Edit(//**/data/memory/**)",
       "Read(//**/chroma/**)",
-      "Edit(//**/chroma/**)"
+      "Edit(//**/chroma/**)",
+      "Edit(//**/.claude/settings*.json)",
+      "Edit(//**/.claude/hooks/**)"
     ],
     "disableBypassPermissionsMode": "disable"
   },

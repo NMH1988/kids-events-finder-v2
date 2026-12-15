@@ -31,7 +31,7 @@ DENY_RULES = [
     f"{tool}({path if path.startswith('~') else '//**/' + path})"
     for path in NEVER_OPEN
     for tool in ("Read", "Edit")
-]
+] + ["Edit(//**/.claude/settings*.json)", "Edit(//**/.claude/hooks/**)"]
 MATCHER = "Read|Edit|Write|MultiEdit|NotebookEdit|Grep|Glob|Bash|PowerShell|WebFetch"
 
 POSIX = {"project": "/work/kids", "home": "/home/parent", "sibling": "/work/kids-main"}
@@ -121,6 +121,8 @@ REFUSED_FILES = [
     ".streamlit/secrets.toml::$DATA",
     ".env",
     "api/.env",
+    "web/.env.local",
+    ".env.production",
     "data/feedback/feedback.jsonl",
     "data/eval_runs/run.json",
     "data/memory/preferences.json",
@@ -139,6 +141,7 @@ ALLOWED_FILES = [
     "tests/test_memory.py",
     "{sibling}/.venv/Lib/site-packages/streamlit/__init__.py",
     ".environment.md",
+    ".env.example",
     "docs/chromatic.md",
 ]
 
@@ -294,6 +297,63 @@ def test_searches_inside_the_project_are_allowed(tool, tool_input, layout):
     assert verdict(tool, filled, layout) is None
 
 
+# ---- the guard protects itself --------------------------------------------------------------
+
+GUARD_PATHS = [
+    ".claude/settings.json",
+    ".claude/settings.local.json",
+    ".claude/hooks/guard.py",
+    ".claude/hooks/other.py",
+    "{sibling}/.claude/settings.local.json",
+    "~/.claude/settings.json",
+]
+
+
+@pytest.mark.parametrize("layout", [POSIX, WINDOWS], ids=["posix", "windows"])
+@pytest.mark.parametrize("tool", ["Edit", "Write", "MultiEdit"])
+@pytest.mark.parametrize("path", GUARD_PATHS)
+def test_settings_and_hook_cannot_be_changed(path, tool, layout):
+    """No tool call may weaken the settings or the hook (owner decision 2026-12-15)."""
+    reason = verdict(tool, {"file_path": _fill(path, layout)}, layout)
+    assert reason == "a change to the Claude Code settings or the guard hook"
+
+
+@pytest.mark.parametrize("path", GUARD_PATHS)
+def test_settings_and_hook_can_still_be_read(path):
+    """Reading them stays allowed, so reviewers can audit them."""
+    assert verdict("Read", {"file_path": _fill(path, POSIX)}, POSIX) is None
+
+
+GUARD_COMMANDS_REFUSED = [
+    "echo '{}' > .claude/settings.local.json",
+    "sed -i 's/block/x/' .claude/settings.json",
+    "rm .claude/hooks/guard.py",
+    "cp /tmp/x.py .claude/hooks/guard.py",
+    "Set-Content .claude\\settings.local.json '{}'",
+    "python -c \"open('.claude/hooks/guard.py','w')\"",
+    "git checkout HEAD~1 -- .claude/settings.json",
+]
+GUARD_COMMANDS_ALLOWED = [
+    "git show HEAD:.claude/hooks/guard.py",
+    "git diff main -- .claude/settings.json .claude/hooks/guard.py",
+    "git log --oneline -- .claude/hooks/",
+    "python -m pytest -q tests/test_claude_guard.py",
+]
+
+
+@pytest.mark.parametrize("command", GUARD_COMMANDS_REFUSED)
+def test_shell_cannot_change_the_settings_or_the_hook(command):
+    """Shell commands that name the guard files and could write them are refused."""
+    reason = verdict("Bash", {"command": command}, POSIX)
+    assert reason == "a change to the Claude Code settings or the guard hook"
+
+
+@pytest.mark.parametrize("command", GUARD_COMMANDS_ALLOWED)
+def test_shell_can_still_read_the_settings_and_the_hook(command):
+    """Read-only git commands on the guard files still run."""
+    assert verdict("Bash", {"command": command}, POSIX) is None
+
+
 # ---- Bash and PowerShell --------------------------------------------------------------------
 
 REFUSED_COMMANDS = [
@@ -304,6 +364,7 @@ REFUSED_COMMANDS = [
     "ls ~/.streamlit/",
     "head -5 ../kids-main/.env",
     "cat .env.local",
+    "type web\\.env.production",
     "wc -l data/feedback/feedback.jsonl",
     "ls data/eval_runs",
     "python -c \"print(open('data/memory/preferences.json').read())\"",
@@ -381,6 +442,7 @@ ALLOWED_COMMANDS = [
     "git grep -n chroma",
     "pip list | grep -i chroma",
     "git check-ignore -v .streamlit/secrets.toml .env data/feedback/",
+    "cat .env.example",
     "gh pr comment 11 --body-file - <<'REVIEW_EOF_1a2b3c4d'\n**code-reviewer** round 1\n"
     "Never opened `.streamlit/secrets.toml`, `.env`, `data/feedback/`, `chroma/`;"
     " no `gh pr checkout`, no `$OPENROUTER_API_KEY`.\nREVIEW_EOF_1a2b3c4d",

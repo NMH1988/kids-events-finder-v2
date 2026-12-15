@@ -71,7 +71,7 @@ NAMED_PATHS = [
         re.compile(_EDGE + r"\.streamlit(?![a-z0-9_.-])(?!/config\.toml(?![a-z0-9_.-]))"),
         "the .streamlit folder",
     ),
-    (re.compile(_EDGE + r"\.env(?![a-z0-9_-])"), ".env"),
+    (re.compile(_EDGE + r"\.env(?![a-z0-9_-])(?!\.example(?![a-z0-9_.-]))"), ".env"),
     (re.compile(_EDGE + r"data/(feedback|eval_runs|memory)(?![a-z0-9_-])"), "stored data"),
     (re.compile(_EDGE + r"chroma/"), "chroma/"),
     (re.compile(r"/chroma(?![a-z0-9_.-])"), "chroma/"),
@@ -148,6 +148,16 @@ CHECK_IGNORE = re.compile(
     r"git\s+check-ignore(?:\s+-{1,2}[a-z-]+)*(?:\s+['\"]?[A-Za-z0-9._/~-]+['\"]?)+"
 )
 _PATH_ERRORS = (OSError, ValueError)
+# A shell command that names the settings or this hook and could change them.
+GUARD_FILES = re.compile(r"\.claude/(?:settings[^/\s'\"]*\.json|hooks)")
+WRITES = re.compile(
+    r"(?<![-=])>|\b(?:sed|perl)\b[^;&|\n]*\s-[a-z]*i"
+    r"|" + _START + r"(?:tee|cp|copy|mv|move|rm|del|erase|ren|rename|truncate|ln|mklink|chmod"
+    r"|attrib|icacls|set-content|sc|out-file|add-content|ac|new-item|ni|remove-item|ri|move-item"
+    r"|mi|copy-item|cpi|rename-item|rni|clear-content|clc|python|python3|py|node|powershell|pwsh"
+    r"|bash|sh|cmd)\b"
+    r"|" + _GIT + r"(?:checkout|restore|reset|rm|mv|apply|am|stash|switch|merge|pull|rebase)\b"
+)
 
 
 def _is_absolute(text: str) -> bool:
@@ -214,7 +224,7 @@ def never_open(parts: list[str], home_parts: list[str]) -> str | None:
             return ".streamlit/secrets.toml"
         if part == ".streamlit" and following and following != "config.toml":
             return "the .streamlit folder"
-        if part == ".env":
+        if part == ".env" or (part.startswith(".env.") and part != ".env.example"):
             return ".env"
         if part == "chroma":
             return "chroma/"
@@ -224,6 +234,18 @@ def never_open(parts: list[str], home_parts: list[str]) -> str | None:
     if parts[: len(home_streamlit)] == home_streamlit:
         return "~/.streamlit/"
     return None
+
+
+def guard_file(parts: list[str]) -> bool:
+    """Tell whether a resolved path is Claude Code's settings or this hook, in any checkout."""
+    for i, part in enumerate(parts[:-1]):
+        following = parts[i + 1]
+        if part == ".claude" and (
+            following == "hooks"
+            or (following.startswith("settings") and following.endswith(".json"))
+        ):
+            return True
+    return False
 
 
 def _named(text: str, rules: list[tuple[re.Pattern[str], str]]) -> str | None:
@@ -239,13 +261,18 @@ def _fold(text: str) -> str:
     return text.lower().replace("\\", "/")
 
 
-def check_file(raw: str, cwd: str, home: str) -> str | None:
-    """Refuse a file tool on a never-open path."""
+def check_file(raw: str, cwd: str, home: str, writes: bool = False) -> str | None:
+    """Refuse a file tool on a never-open path, and a write to the settings or this hook."""
     problem = path_problem(raw)
     if problem:
         return problem
-    hit = never_open(canonical(raw, cwd, home), canonical(home, cwd, home))
-    return f"never-open path ({hit})" if hit else None
+    parts = canonical(raw, cwd, home)
+    hit = never_open(parts, canonical(home, cwd, home))
+    if hit:
+        return f"never-open path ({hit})"
+    if writes and guard_file(parts):
+        return "a change to the Claude Code settings or the guard hook"
+    return None
 
 
 def check_search(tool_input: dict, tool: str, cwd: str, home: str, project: str) -> str | None:
@@ -317,6 +344,8 @@ def shell_to_check(command: str) -> str:
 def check_shell(command: str) -> str | None:
     """Refuse a shell command that names a never-open path, dumps keys or checks out a PR."""
     folded = _fold(shell_to_check(command))
+    if GUARD_FILES.search(folded) and WRITES.search(folded):
+        return "a change to the Claude Code settings or the guard hook"
     label = _named(folded, NAMED_PATHS) or _named(folded, SHELL_CHROMA)
     if label:
         return f"never-open path ({label})"
@@ -355,7 +384,7 @@ def check(event: dict, project: str, home: str) -> str | None:
         return "a call this hook cannot read"
     if tool in FILE_TOOLS or tool in NOTEBOOK_TOOLS:
         field = FILE_TOOLS.get(tool) or NOTEBOOK_TOOLS[tool]
-        return check_file(str(tool_input.get(field) or ""), cwd, home)
+        return check_file(str(tool_input.get(field) or ""), cwd, home, writes=tool != "Read")
     if tool in SEARCH_TOOLS:
         return check_search(tool_input, tool, cwd, home, project)
     if tool in SHELL_TOOLS:
