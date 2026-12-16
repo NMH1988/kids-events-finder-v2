@@ -24,6 +24,7 @@ Keep the entry short and record what the code does not say: decisions, gotchas, 
 
 ## Entries
 
+- [2026-12-15 · T2.6 Chroma stays embedded: the four chromadb server advisories, proven unused · PR #30 (closes #27)](progress/2026-12-15-T2.6.md)
 - [2026-12-15 · T1.14 Per-reviewer shell command allowlist: ticket and criteria · PR #35 (refs #34)](progress/2026-12-15-T1.14.md)
 - [2026-12-15 · T5.4 Clear messages when the agent stops · PR #19 (closes #6)](progress/2026-12-15-T5.4.md)
 - [2026-12-15 · T2.2 Licence decision for numpy, pillow and regex · PR #28 (closes #10)](progress/2026-12-15-T2.2.md)

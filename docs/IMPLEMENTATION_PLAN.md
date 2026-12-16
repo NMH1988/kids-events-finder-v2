@@ -77,6 +77,7 @@ Deadline: **2026-12-16** (Capstone review). The owner tasks O1-O7 come first for
 | [T2.2](tickets/T2.2.md) | Licence decision for numpy, pillow and regex | M | none | done |
 | [T2.3](tickets/T2.3.md) | Licences of the bundled parts in every installed wheel | L | T2.2 | todo |
 | [T2.4](tickets/T2.4.md) | Pin langgraph-sdk to the last orjson release instead of meteorjson | S | none | done |
+| [T2.6](tickets/T2.6.md) | Chroma stays embedded: the four chromadb server advisories, proven unused | S | none | done |
 | [T5.12](tickets/T5.12.md) | UI design from the mockups into the Epic 5 tickets | S | T1.10 | done |
 | [T5.15](tickets/T5.15.md) | Light and dark colour theme with tested contrast | S | T5.12, T5.2 | todo |
 | [T5.16](tickets/T5.16.md) | Approval panel design from the mockups | M | T5.2, T5.12 | todo |
@@ -117,6 +118,7 @@ Bringing the app in line with `docs/LEGAL_COMPLIANCE.md` for the Capstone demo w
 - [T2.2 Licence decision for numpy, pillow and regex (M)](tickets/T2.2.md)
 - [T2.3 Licences of the bundled parts in every installed wheel (L)](tickets/T2.3.md)
 - [T2.4 Pin langgraph-sdk to the last orjson release instead of meteorjson (S)](tickets/T2.4.md)
+- [T2.6 Chroma stays embedded: the four chromadb server advisories, proven unused (S)](tickets/T2.6.md)
 
 ## Epic 3: Before a public deployment
 
