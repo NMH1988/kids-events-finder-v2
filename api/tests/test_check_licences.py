@@ -1,6 +1,9 @@
 """The licence allowlist check (LEGAL 6.4, T6.1): planted GPL, unknown and pending entries."""
 
 import json
+import re
+import tomllib
+from pathlib import Path
 
 import pytest
 
@@ -152,3 +155,26 @@ def test_the_decisions_file_records_each_decision_completely():
             "decided_on",
             "reason",
         }
+
+
+def test_pinned_python_packages_with_a_decision_use_a_decided_version():
+    """A pin in pyproject.toml of a package with a decision names a decided version (T6.1)."""
+    root = Path(__file__).resolve().parents[2]
+    project = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    requirements = [*project["dependencies"], *project["optional-dependencies"]["dev"]]
+    pins = {}
+    for requirement in requirements:
+        match = re.fullmatch(r"([A-Za-z0-9._-]+)==([^\s;]+)", requirement.strip())
+        if match:
+            pins[re.sub(r"[-_.]+", "-", match[1]).lower()] = match[2]
+    decisions = json.loads((root / "data" / "licence_decisions.json").read_text(encoding="utf-8"))
+    decided: dict[str, set[str]] = {}
+    for entry in decisions["decisions"]:
+        if entry["ecosystem"] == "python":
+            name = re.sub(r"[-_.]+", "-", entry["package"]).lower()
+            decided.setdefault(name, set()).add(entry["version"])
+    assert {"tokenizers", "tqdm"} <= pins.keys()
+    wrong = {
+        name: pins[name] for name in pins.keys() & decided.keys() if pins[name] not in decided[name]
+    }
+    assert wrong == {}

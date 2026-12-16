@@ -30,6 +30,10 @@ dependencies = [
     "rank-bm25==0.2.2",
     "requests==2.34.2",
     "streamlit==1.66.1",
+    # Transitive via chromadb; pinned to the version with a licence decision (T6.1); a new version needs a new one.
+    "tokenizers==0.23.3",
+    # Transitive via chromadb and huggingface_hub; pinned to the version with a licence decision (T6.1).
+    "tqdm==4.70.1",
     "tzdata==2026.6",
     # Runs the v2 API (T6.1); BSD-3-Clause.
     "uvicorn==0.57.0",
