@@ -288,7 +288,7 @@ come only with PostgreSQL, a shared lock (an advisory lock) and shared counters.
 |---|---|---|---|
 | Sessions | SQLite | PostgreSQL | 2 h idle, as conversations |
 | Conversation checkpoints | `langgraph-checkpoint-sqlite` | `langgraph-checkpoint-postgres` | Deleted on "New conversation" and after 2 h idle, by the background cleaner |
-| Knowledge base index | Embedded Chroma (OpenRouter embeddings only) | Same, or pgvector (D9) | Rebuilt after a knowledge base change |
+| Knowledge base index | Embedded Chroma (OpenRouter embeddings only), inside the API process, never on a port of its own (T2.6) | Same, or pgvector (D9) | Rebuilt after a knowledge base change |
 | Feedback | SQLite | PostgreSQL | 90 days; shared text only with consent |
 | Long-term memory | See D7 | | 30 days after last save; "Forget everything" |
 | Rate and spend counters | SQLite / in-process | PostgreSQL (or Redis) | End of day |
@@ -364,7 +364,9 @@ Datenschutzerklärung, hosting DPA with servers in Germany, Overpass and Transit
 codes, and the rest of that list. Until then the app runs locally with synthetic data only (8).
 
 The target shape: `compose.yaml` with two services, `api` (uvicorn, one or two workers, the Chroma
-index on a volume) and `caddy` (TLS, security headers, static files with long cache for hashed
+index on a volume that only the build step writes and `api` mounts read-only, opened embedded;
+Chroma never gets a container or a port of its own until a chromadb release fixes its four
+server advisories, T2.6) and `caddy` (TLS, security headers, static files with long cache for hashed
 assets, `/api` proxy with request size and time limits). PostgreSQL as a managed EU database or a
 third container in phase 2. Deploys from CI after all checks pass; database migrations with
 Alembic.
