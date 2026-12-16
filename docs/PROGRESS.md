@@ -24,7 +24,7 @@ Keep the entry short and record what the code does not say: decisions, gotchas, 
 
 ## Entries
 
-- [2026-12-16 · T6.3 Python lock file: ticket and criteria · PR not yet opened (refs #36)](progress/2026-12-16-T6.3.md)
+- [2026-12-16 · T6.3 Python lock file: ticket and criteria · PR #37 (refs #36)](progress/2026-12-16-T6.3.md)
 - [2026-12-15 · T1.14 Per-reviewer shell command allowlist: ticket and criteria · PR #35 (refs #34)](progress/2026-12-15-T1.14.md)
 - [2026-12-15 · T5.4 Clear messages when the agent stops · PR #19 (closes #6)](progress/2026-12-15-T5.4.md)
 - [2026-12-15 · T2.2 Licence decision for numpy, pillow and regex · PR #28 (closes #10)](progress/2026-12-15-T2.2.md)
