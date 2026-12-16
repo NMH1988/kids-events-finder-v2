@@ -254,7 +254,8 @@ The users are parents, but the app handles data about children, who are speciall
   backslash, a `..` inside braces, a drive-relative form, or a literal folder after a wildcard that
   leads to a copy of a key file deeper in the tree; the legal reviewer's licence listing, which the
   hook compares with its agent file, a file the tools can edit. The settings also make Claude Code
-  refuse the call when the hook fails or runs past its 10 s timeout (tried live on 2026-12-15).
+  refuse the call when the hook fails or runs past its 10 s timeout (tried live with stand-in
+  hooks on 2026-12-15).
 - **2.10 No tracing, quiet logs.** No LangSmith or other third-party tracing, observability or
   error-reporting service (they would receive messages, age groups and trip settings): the tracing
   switches in `config.TRACING_ENV_OFF` are forced off in `src/llm.py`. Libraries that log request

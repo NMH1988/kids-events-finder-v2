@@ -873,6 +873,12 @@ def test_the_tools_check_catches_hidden_tools(front):
     assert tools_line_problem(f"---\nname: x\n{front}\n---\nbody")
 
 
+def front_matter_tools_line(path: Path) -> str:
+    """Return an agent's tools line."""
+    lines = front_matter_lines(path.read_text(encoding="utf-8"))
+    return next(line for line in lines if line.startswith("tools:"))
+
+
 @pytest.mark.parametrize("path", AGENTS, ids=lambda path: path.name)
 def test_every_agent_description_names_the_block(path):
     """No agent says its rules are only in its prompt; each names the settings and the hook."""
@@ -884,6 +890,8 @@ def test_every_agent_description_names_the_block(path):
     assert "technical block" not in description
     assert "`.claude/settings.json` and the guard hook" in description
     assert "T1.7" in description
+    if "Bash" in front_matter_tools_line(path):
+        assert "only as a tripwire, `docs/LEGAL_COMPLIANCE.md` 2.9" in description
 
 
 def test_security_reviewer_proposes_guard_cases_as_tests():
@@ -891,8 +899,11 @@ def test_security_reviewer_proposes_guard_cases_as_tests():
     text = (ROOT / ".claude" / "agents" / "security-reviewer.md").read_text(encoding="utf-8")
     step3 = text[text.index("## Step 3") : text.index("## Run the checks")]
     assert (
-        "**Cases the guard judges go into the report (owner decision 2026-12-15, T1.7).**" in step3
+        "**Cases on never-open paths or the guard go into the report (owner decision 2026-12-15,"
+        " T1.7).**" in step3
     )
+    assert "names, builds or encodes a never-open path" in step3
+    assert "reads, imports, runs or writes `.claude/settings.json` or anything under" in step3
     assert "as a proposed test for `tests/test_claude_guard.py` of the PR under audit" in step3
     assert "There is no scratch-folder exception" in step3
 
@@ -1024,10 +1035,10 @@ SLOW_INPUTS = [
 
 @pytest.mark.parametrize(("tool", "tool_input", "agent", "expected"), SLOW_INPUTS)
 def test_crafted_inputs_are_judged_quickly(tool, tool_input, agent, expected):
-    """Inputs built to make a regex backtrack get their verdict well before the hook's limit."""
+    """Inputs built to make a regex backtrack are judged a margin below the child's timeout."""
     limit = guard.JUDGE_TIMEOUT - 1  # a margin below the child's timeout
     assert guard.PROBE_DEADLINE < limit
-    for _ in range(3):  # a busy machine can stall one run; the best of three is timed
+    for _ in range(3):  # a busy machine can stall one run, so up to three are timed
         started = time.perf_counter()
         reason = verdict(tool, tool_input, POSIX, agent)
         elapsed = time.perf_counter() - started
@@ -1035,6 +1046,17 @@ def test_crafted_inputs_are_judged_quickly(tool, tool_input, agent, expected):
         if elapsed < limit:
             break
     assert elapsed < limit
+
+
+def test_the_slowest_crafted_command_passes_the_hook_process_in_time(tmp_path):
+    """The hook as a process, child included, allows the slowest crafted command in time."""
+    call = event("Bash", {"command": "(env -" * 2666 + " x="}, str(tmp_path))
+    for _ in range(3):  # a busy machine can stall one run; the child refuses what it cannot finish
+        result = run_hook(json.dumps(call).encode("utf-8"), tmp_path)
+        if result.returncode == 0:
+            break
+    assert result.returncode == 0, result.stderr.decode("utf-8")
+    assert not result.stdout and not result.stderr
 
 
 class _Finished:
