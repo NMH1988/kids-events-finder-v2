@@ -598,3 +598,277 @@ def test_reviewers_never_show_a_found_key_even_masked(name):
     assert (
         "only its `path:line`, never the value in any form" in text or name == "legal-reviewer.md"
     )
+
+
+# T6.2: the reviewers know the v2 stack (TypeScript, pnpm, Caddy) without a new tool or host.
+PINNED_TOOLS = {
+    "code-reviewer.md": "Read, Grep, Glob, Bash",
+    "legal-reviewer.md": "Read, Grep, Glob, Bash, WebFetch",
+    "security-reviewer.md": "Read, Grep, Glob, Bash",
+    "ui-designer.md": "Read, Grep, Glob",
+}
+# SHA-256 of the legal reviewer's network rule (GitHub plus its allowlist of hosts), folded.
+LEGAL_NETWORK_RULE_HASH = "e32fe02016317434f05dca7fe4bdc86b66500008c66f8c95ac23ab3b973a366e"
+NODE_RULE_MARKER = "**TypeScript and web checks (v2, T6.2).**"
+NODE_RULE_PHRASES = [
+    "ESLint, the type check, the build, the build scan, Vitest, the licence check, `caddy validate`"
+    " and Playwright",
+    "Never run any of them on this machine",
+    "never run `pnpm`, `npx`, `npm`, `yarn`, `corepack` or `node`",
+    "never run `pnpm install` or any other command that downloads packages, contacts a package"
+    " registry or runs install or lifecycle scripts",
+    "a build or test run executes the PR's own config",
+    "reads `.env` files and can reach the network",
+    "(owner decision 2026-12-15)",
+    "Read the PR's CI results instead (`gh pr checks <n>`)",
+    "say in the report which steps passed, failed or have not run yet",
+    "A step counts as passed only when the PR does not remove, skip or soften it",
+    "such a change is a finding of its own, and that step counts as not run",
+    "in the workflow file or in the `package.json` script or config file the step calls",
+    "`--passWithNoTests`, an `ignores`, `include` or `testIgnore` that leaves files out",
+    "check that no test, `conftest.py` or module it imports starts a process",
+    "`os.exec*`, `os.spawn*`, `os.posix_spawn`, `asyncio.create_subprocess_*`, `multiprocessing`,"
+    " `concurrent.futures.ProcessPoolExecutor`, `pty`, `os.startfile`, `webbrowser`",
+    "so if one does, run no pytest on this machine, take its result from CI and report it",
+    "say that these checks are not known yet",
+]
+PNPM_BYPASSES = [
+    "`.npmrc`",
+    "`.pnpmfile.cjs`",
+    "a `pnpm` field in any `package.json`",
+    "a workspace package's own install-time script (`preinstall`, `install`, `postinstall`,"
+    " `preprepare`, `prepare`, `postprepare` or `pnpm:devPreinstall`, in the root `package.json`"
+    " too",
+    "any change to a `pnpm-workspace.yaml` setting other than `packages`",
+    "`neverBuiltDependencies`",
+    "`configDependencies`",
+    "`catalog` or `catalogs`",
+    "so none is exempt",
+    "any change to `packageManager`, `devEngines`, CI's `PNPM_VERSION` or its Node.js version",
+    "a change to CI's install command or its environment (a `--config.` flag,"
+    " `--no-frozen-lockfile`, an `npm_config_` variable)",
+    "`patches/`",
+    "`dangerouslyAllowAllBuilds`",
+    "`onlyBuiltDependenciesFile`",
+    "`patchedDependencies`",
+    "`overrides`",
+    "`minimumReleaseAgeExclude`",
+    "a `registry`",
+]
+SCAN_REPORTS_NO_MATCH = (
+    "The build scan reports only the file, the kind and, for a URL, its origin; for a key only"
+    " the pattern's name: a finding line that shows matched text is a"
+)
+CODE_REVIEWER_V2 = [
+    "routers in `routers/` only translate HTTP and call `services/`",
+    "`packages/meta/meta.json` is exported from the API's model",
+    "`packages/api-client/` is generated from the OpenAPI schema: neither is ever edited by hand",
+    'Strict mode in every `tsconfig.json` (`"strict": true`',
+    "`// @ts-nocheck` or a file-wide `/* eslint-disable */` only in generated files",
+    "**Build settings.** A Vite config that sets `envPrefix` or `envDir`, calls `loadEnv` or has a"
+    " `define` that reads `process.env`, or a committed `web/.env*` file, is a **Must fix**",
+    "with a `setupFiles` entry in its config that makes `fetch`, `net.connect` and `tls.connect`"
+    " throw (by assignment, not `vi.spyOn` or `vi.stubGlobal`",
+    "listed in every `projects` entry",
+    "`net.createConnection`, `net.Socket.prototype.connect` and `dns.lookup` too",
+    SCAN_REPORTS_NO_MATCH + " **Must fix** (owner's rule 2)",
+    "A one-line comment on every exported function and component",
+    "Logic lives in `web/src/lib/` (or a script), not in components",
+    "**No raw HTML.**",
+    "**Nothing from another host** (`docs/LEGAL_COMPLIANCE.md` 3.4)",
+    "a name added to `onlyBuiltDependencies`",
+    "every new package or CI tool passes `scripts/check_licences.py`",
+    "`pnpm audit` is not run in CI by owner decision",
+    "Vitest for logic in `web/src/lib/`",
+]
+SECURITY_V2_SURFACES = [
+    "**CSP and headers.**",
+    "HSTS only in the production site block",
+    "The generated hash file (`.caddy/csp.caddy`",
+    "**Trusted Types.**",
+    "**Raw-HTML sinks.** `dangerouslySetInnerHTML`",
+    "**Markdown rendering of model output.**",
+    "**The SSE endpoints and the thread bridge.**",
+    "**Session cookies.** `__Host-kof_session`",
+    "**CSRF and Origin checks.**",
+    "**Request limits.**",
+    "**The build scan.** `web/scripts/scan-build.ts`",
+    "**The pnpm lockfile and install scripts.**",
+    "**The CI workflow's permissions.**",
+]
+LEGAL_REVIEWER_V2 = [
+    "`web/` is a surface of 3.4",
+    "Its controls are the Content Security Policy in the `Caddyfile` and `caddy/`",
+    "the build scan (`web/scripts/scan-build.ts` with `web/scan-allowlist.json`)",
+    "Read `data/licence_decisions.json`",
+    "The npm tree's licences come from CI's licence step",
+    "never run `pnpm licenses` or any other `pnpm` command",
+    "**Access logs (2.7, 2.10).**",
+    "uvicorn runs without its access log",
+    "Caddy logs no request URI",
+    "no query string such as `?age=3-5` lands in a log",
+]
+
+
+def node_rule(name: str) -> str:
+    """Return one reviewer's paragraph on TypeScript and web checks."""
+    checks = section(read(name), "## Run the checks")
+    start = checks.index(NODE_RULE_MARKER)
+    end = checks.find("\n\n", start)
+    return checks[start:] if end == -1 else checks[start:end]
+
+
+def legal_network_rule() -> str:
+    """Return the legal reviewer's network rule with its line breaks folded."""
+    text = read("legal-reviewer.md")
+    start = text.index("- **Network: GitHub plus an allowlist, one page at a time.**")
+    end = text.index("- **Values from the PR in commands.**", start)
+    return " ".join(text[start:end].split())
+
+
+@pytest.mark.parametrize("name", ALL_AGENTS)
+def test_agent_tools_are_unchanged(name):
+    """No agent gains a tool: each tools line equals its pinned value (T6.2)."""
+    assert front_matter_tools(read(name)) == PINNED_TOOLS[name]
+
+
+def test_legal_reviewer_hosts_are_unchanged():
+    """The legal reviewer's network rule, with its list of hosts, keeps its pinned text."""
+    digest = hashlib.sha256(legal_network_rule().encode("utf-8")).hexdigest()
+    assert digest == LEGAL_NETWORK_RULE_HASH, digest
+
+
+def test_node_rule_is_the_same_in_every_reviewer():
+    """The three reviewers share one rule on pnpm and node commands, word for word."""
+    rules = {name: node_rule(name) for name in REVIEWERS}
+    assert len(set(rules.values())) == 1, rules
+
+
+@pytest.mark.parametrize("phrase", NODE_RULE_PHRASES)
+@pytest.mark.parametrize("name", REVIEWERS)
+def test_node_rule_keeps_its_limits(name, phrase):
+    """No package manager and no node on this machine; the web checks come from CI."""
+    assert phrase in node_rule(name)
+
+
+@pytest.mark.parametrize("name", REVIEWERS)
+def test_node_rule_allows_no_local_command(name):
+    """The rule names no command to run: no path into node_modules and no chained shell call."""
+    rule = node_rule(name)
+    assert "node_modules/" not in rule
+    assert "&&" not in rule
+    assert "you may run" not in rule.lower()
+
+
+RUNNER = (
+    r"\b(node|nodejs|npx|npm|pnpx|yarn|corepack|pnpm|tsc|tsx|esbuild|eslint|vite|vitest|jest"
+    r"|playwright|caddy|bun|bunx|deno|uvx|pipx)(?:\.exe|\.cmd)?\b"
+)
+RUNNER_LINES_HASH = {
+    "code-reviewer.md": "fd6f55a6d358f5a0bc8266001c7246baf7179a867d6d6815d64c2a069aeeb0f2",
+    "security-reviewer.md": "1e62931bead121118d6ba5a328dcd27a6858b69fa0c53b90e701011eff8c1d10",
+    "legal-reviewer.md": "457df3bfd272e889e9597bbf0c9c8c060878bd681a7202698ab049a4802d548a",
+}
+BASH_ALLOWLIST_HASH = {
+    "code-reviewer.md": "351d2d585a88e45e75261c888796f9ebb66728e382f8d498df6b91b4a906b7c6",
+    "security-reviewer.md": "3c5302435f7794e34d6237303bb0b521be011309fa86b0aa23772b1ceeeb9261",
+    "legal-reviewer.md": "1a913e749eeb2c42db41e02668c5e0be03882abc42687d464f1a038d1221784a",
+}
+
+
+def runner_lines_hash(text: str) -> str:
+    """Hash the sorted lines that mention a package manager, Node.js or a web tool, in any form."""
+    lines = sorted(line.strip() for line in text.splitlines() if re.search(RUNNER, line, re.I))
+    return hashlib.sha256("\n".join(lines).encode("utf-8")).hexdigest()
+
+
+def bash_allowlist(name: str) -> str:
+    """Return a reviewer's "Bash only for" line."""
+    return next(line for line in read(name).splitlines() if "Bash only for" in line).strip()
+
+
+@pytest.mark.parametrize("name", REVIEWERS)
+def test_runner_lines_are_pinned(name):
+    """Every line that names node, pnpm or a web tool keeps its reviewed text (no swap, no add)."""
+    assert runner_lines_hash(read(name)) == RUNNER_LINES_HASH[name]
+
+
+@pytest.mark.parametrize("name", REVIEWERS)
+def test_bash_allowlists_are_pinned(name):
+    """A reviewer's list of allowed shell commands keeps its reviewed text."""
+    digest = hashlib.sha256(bash_allowlist(name).encode("utf-8")).hexdigest()
+    assert digest == BASH_ALLOWLIST_HASH[name], digest
+
+
+def test_runner_pin_catches_a_planted_command():
+    """A fenced, prefixed, .exe or swapped-in command anywhere changes the pinned hash."""
+    text = read("code-reviewer.md")
+    swapped = text.replace("`pnpm-lock.yaml` changes together with them", "lockfile changes", 1)
+    assert swapped != text
+    for planted in (
+        text + "\n```\nnode web/scripts/scan-build.ts\n```\n",
+        text + "Also run `NODE_OPTIONS=--x node.exe web/scripts/csp.ts`.",
+        text + "Then `cd web; pnpm build`.",
+        text + "Also run `pnpx license-checker --json`.",
+        text + "Also run `esbuild web/scripts/csp.ts --bundle`.",
+        swapped + "\nOn a green CI, also run `pnpm build`.",
+    ):
+        assert runner_lines_hash(planted) != RUNNER_LINES_HASH["code-reviewer.md"], planted[-60:]
+
+
+def test_security_reviewer_proves_web_attacks_by_reading_only():
+    """Step 3 proves attacks on the web parts by reading, with no Node.js and no browser."""
+    part = section(read("security-reviewer.md"), "## Step 3")
+    assert (
+        "prove attacks on `web/`, `packages/` and the `Caddyfile` by reading only (the TypeScript"
+        ' rule of "Run the checks"); run no Node.js, no TypeScript case and no browser.'
+    ) in part
+    assert "Vitest" not in part
+
+
+@pytest.mark.parametrize("name", ["code-reviewer.md", "security-reviewer.md"])
+@pytest.mark.parametrize("setting", PNPM_BYPASSES)
+def test_reviewers_name_every_way_around_the_install_script_allowlist(name, setting):
+    """A PR cannot run install code through a pnpm setting or file the reviewers do not know."""
+    text = read(name)
+    part = (
+        section(text, "### 5. The v2 parts")
+        if name == "code-reviewer.md"
+        else section(text, "10. **The v2 web layer (T6.2).**")
+    )
+    assert setting in part
+
+
+def test_security_reviewer_keeps_the_build_scan_quiet():
+    """The build scan never prints the text it matched, and no environment value is built in."""
+    part = section(read("security-reviewer.md"), "10. **The v2 web layer (T6.2).**")
+    assert (
+        "The scan reports only the file, the kind and, for a URL, its origin; for a key only the"
+        " pattern's name: a finding line that shows matched text is a finding (owner's rule 2)"
+    ) in part
+    assert "calls `loadEnv` or puts `process.env` into `define`" in part
+
+
+@pytest.mark.parametrize("name", REVIEWERS)
+def test_bash_allowlists_run_no_web_tool(name):
+    """A reviewer's Bash allowlist names no package manager, node or web tool (CI only)."""
+    allowlist = next(line for line in read(name).splitlines() if "Bash only for" in line)
+    assert not re.search(RUNNER, allowlist, re.I), allowlist
+
+
+@pytest.mark.parametrize("phrase", CODE_REVIEWER_V2)
+def test_code_reviewer_knows_the_v2_layout_and_conventions(phrase):
+    """code-reviewer checks the v2 layout, the TypeScript rules and the web checks (T6.2)."""
+    assert phrase in section(read("code-reviewer.md"), "### 5. The v2 parts")
+
+
+@pytest.mark.parametrize("phrase", SECURITY_V2_SURFACES)
+def test_security_reviewer_covers_the_v2_attack_surfaces(phrase):
+    """security-reviewer audits every new surface of the v2 web layer (T6.2)."""
+    assert phrase in section(read("security-reviewer.md"), "10. **The v2 web layer (T6.2).**")
+
+
+@pytest.mark.parametrize("phrase", LEGAL_REVIEWER_V2)
+def test_legal_reviewer_knows_the_v2_surfaces(phrase):
+    """legal-reviewer checks 3.4's new controls, the npm licences and the access logs (T6.2)."""
+    assert phrase in section(read("legal-reviewer.md"), "11. **The v2 parts (T6.2).**")
