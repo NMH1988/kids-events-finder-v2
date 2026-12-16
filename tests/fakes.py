@@ -14,8 +14,9 @@ from src.rag.retriever import tokenize
 class ScriptedChatModel(BaseChatModel):
     """A chat model that returns pre-written messages in order and records what it was sent."""
 
-    # Usually AI messages; another kind stands for a reply in another role (T5.18).
-    responses: list[BaseMessage]
+    # Usually AI messages; another kind stands for a reply in another role (T5.18); an exception
+    # is raised instead of answering, as a failed model call (T5.4).
+    responses: list[BaseMessage | BaseException]
     received: list[Any] = Field(default_factory=list)
 
     @property
@@ -26,7 +27,10 @@ class ScriptedChatModel(BaseChatModel):
     def _generate(self, messages, stop=None, run_manager=None, **kwargs) -> ChatResult:
         """Return the next scripted message."""
         self.received.append(messages)
-        return ChatResult(generations=[ChatGeneration(message=self.responses.pop(0))])
+        response = self.responses.pop(0)
+        if isinstance(response, BaseException):
+            raise response
+        return ChatResult(generations=[ChatGeneration(message=response)])
 
     def bind_tools(self, tools, **kwargs):
         """Return itself: the scripted messages already hold the tool calls."""
