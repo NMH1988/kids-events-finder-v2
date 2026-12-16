@@ -873,6 +873,30 @@ def test_the_tools_check_catches_hidden_tools(front):
     assert tools_line_problem(f"---\nname: x\n{front}\n---\nbody")
 
 
+@pytest.mark.parametrize("path", AGENTS, ids=lambda path: path.name)
+def test_every_agent_description_names_the_block(path):
+    """No agent says its rules are only in its prompt; each names the settings and the hook."""
+    description = next(
+        line
+        for line in front_matter_lines(path.read_text(encoding="utf-8"))
+        if line.startswith("description:")
+    )
+    assert "technical block" not in description
+    assert "`.claude/settings.json` and the guard hook" in description
+    assert "T1.7" in description
+
+
+def test_security_reviewer_proposes_guard_cases_as_tests():
+    """Attack cases the guard judges are proposed as tests, not run from the scratch folder."""
+    text = (ROOT / ".claude" / "agents" / "security-reviewer.md").read_text(encoding="utf-8")
+    step3 = text[text.index("## Step 3") : text.index("## Run the checks")]
+    assert (
+        "**Cases the guard judges go into the report (owner decision 2026-12-15, T1.7).**" in step3
+    )
+    assert "as a proposed test for `tests/test_claude_guard.py` of the PR under audit" in step3
+    assert "There is no scratch-folder exception" in step3
+
+
 # ---- the hook as a process ------------------------------------------------------------------
 
 

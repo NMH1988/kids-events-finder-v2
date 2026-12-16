@@ -765,9 +765,9 @@ RUNNER = (
     r"|playwright|caddy|bun|bunx|deno|uvx|pipx)(?:\.exe|\.cmd)?\b"
 )
 RUNNER_LINES_HASH = {
-    "code-reviewer.md": "fd6f55a6d358f5a0bc8266001c7246baf7179a867d6d6815d64c2a069aeeb0f2",
-    "security-reviewer.md": "1e62931bead121118d6ba5a328dcd27a6858b69fa0c53b90e701011eff8c1d10",
-    "legal-reviewer.md": "457df3bfd272e889e9597bbf0c9c8c060878bd681a7202698ab049a4802d548a",
+    "code-reviewer.md": "b080df092050e355432a0bf811ed535f8787862cbd34506720ad6f77c89b6e9f",
+    "security-reviewer.md": "4e18c7681f69097d7444cd716073f7710e734c61f89945a85c4404760f8a45e4",
+    "legal-reviewer.md": "13130ee4f7787f6fef77f996175c201b4a709aee0064a3ded516be5a7fdf2d36",
 }
 BASH_ALLOWLIST_HASH = {
     "code-reviewer.md": "351d2d585a88e45e75261c888796f9ebb66728e382f8d498df6b91b4a906b7c6",
