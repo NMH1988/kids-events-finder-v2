@@ -288,7 +288,7 @@ come only with PostgreSQL, a shared lock (an advisory lock) and shared counters.
 |---|---|---|---|
 | Sessions | SQLite | PostgreSQL | 2 h idle, as conversations |
 | Conversation checkpoints | `langgraph-checkpoint-sqlite` | `langgraph-checkpoint-postgres` | Deleted on "New conversation" and after 2 h idle, by the background cleaner |
-| Knowledge base index | Embedded Chroma (OpenRouter embeddings only) | Same, or pgvector (D9) | Rebuilt after a knowledge base change |
+| Knowledge base index | Embedded Chroma (OpenRouter embeddings only), inside the API process, never on a port of its own (T2.6) | Same, or pgvector (D9) | Rebuilt after a knowledge base change |
 | Feedback | SQLite | PostgreSQL | 90 days; shared text only with consent |
 | Long-term memory | See D7 | | 30 days after last save; "Forget everything" |
 | Rate and spend counters | SQLite / in-process | PostgreSQL (or Redis) | End of day |
@@ -345,7 +345,7 @@ the agent.
 - The web build gets only public settings, injected at build time from a typed allowlist.
 
 ### 7.6 Supply chain
-- pnpm with a committed lockfile; install scripts of dependencies off by default (pnpm 10) and allowed one by one; a minimum release age for new versions **[verify the pnpm setting name]**; Dependabot or Renovate; `pnpm audit` and `pip-audit` in CI.
+- pnpm with a committed lockfile; install scripts of dependencies off by default (pnpm 10) and allowed one by one; a minimum release age for new versions **[verify the pnpm setting name]**; Dependabot or Renovate; `pip-audit` in CI. `pnpm audit` is not run in CI (owner decision 2026-12-15: npm's Open-Source Terms keep its results for our own use, and CI logs are public); GitHub's Dependabot alerts cover npm.
 - A licence check in CI for every npm and Python dependency as an **allowlist** of declared licences: 6.4's licences plus the owner's recorded decisions, read from `data/licence_decisions.json`, referenced from 6.4 (once T2.3 creates `docs/THIRD_PARTY_LICENCES.md`, that register points to the file and a docs-layout test checks that the two agree, so the decisions have one record); any other declared licence fails, including LGPL, CC-BY or BlueOak. A checker sees only what packages declare: bundled parts stay with T2.3's offline listing. Packages whose decision is still open in T2.2 or T2.3 sit on a short pending list that the check reports on every run without failing, each line naming its ticket; a new dependency can never be added to it. A generated licences page in the app (the deployment checklist asks for one).
 - An SBOM (CycloneDX) per release; the API image built from a pinned slim base, run as a non-root user with a read-only file system.
 - Python dependencies locked with hashes (`uv lock` or `pip-compile --generate-hashes`).
@@ -364,7 +364,9 @@ Datenschutzerklärung, hosting DPA with servers in Germany, Overpass and Transit
 codes, and the rest of that list. Until then the app runs locally with synthetic data only (8).
 
 The target shape: `compose.yaml` with two services, `api` (uvicorn, one or two workers, the Chroma
-index on a volume) and `caddy` (TLS, security headers, static files with long cache for hashed
+index on a volume that only the build step writes and `api` mounts read-only, opened embedded;
+Chroma never gets a container or a port of its own until a chromadb release fixes its four
+server advisories, T2.6) and `caddy` (TLS, security headers, static files with long cache for hashed
 assets, `/api` proxy with request size and time limits). PostgreSQL as a managed EU database or a
 third container in phase 2. Deploys from CI after all checks pass; database migrations with
 Alembic.

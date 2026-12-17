@@ -93,6 +93,11 @@ PLAN_TOOLS: dict[str, str] = {"find_train_connection": "trains", "get_weather_fo
 # app tells a call that did not run from one that did without reading its text (T5.7). A fixed
 # value without the reason; the artifact is never sent to the model.
 REJECTED_BY_PARENT = "rejected_by_parent"
+# The same kind of marker for a call that never ran because its turn stopped (the step limit or
+# an error) before the tools step; the runner answers it at the next question so the thread stays
+# usable (T5.4).
+STOPPED_BEFORE_RUN = "stopped_before_run"
+NOT_RUN_MARKERS = (REJECTED_BY_PARENT, STOPPED_BEFORE_RUN)
 # Prefix of the random id the agent node gives a model message whose id another message in the
 # thread already has, so one step never replaces another (T5.18). Followed by a UUID's 32 hex
 # digits; built from nothing in the conversation, kept in the checkpointer only.
