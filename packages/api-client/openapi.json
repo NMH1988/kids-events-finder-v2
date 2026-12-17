@@ -1,0 +1,104 @@
+{
+  "components": {
+    "schemas": {
+      "Attributions": {
+        "additionalProperties": false,
+        "description": "Credit lines the data sources ask for, shown wherever their data appears.",
+        "properties": {
+          "geocoding": {
+            "title": "Geocoding",
+            "type": "string"
+          },
+          "openstreetmap": {
+            "title": "Openstreetmap",
+            "type": "string"
+          },
+          "ticketmaster": {
+            "title": "Ticketmaster",
+            "type": "string"
+          },
+          "transitous": {
+            "title": "Transitous",
+            "type": "string"
+          },
+          "weather": {
+            "title": "Weather",
+            "type": "string"
+          }
+        },
+        "required": [
+          "openstreetmap",
+          "ticketmaster",
+          "weather",
+          "geocoding",
+          "transitous"
+        ],
+        "title": "Attributions",
+        "type": "object"
+      },
+      "PublicMeta": {
+        "additionalProperties": false,
+        "description": "Public texts and the version; the web build prerenders them from packages/meta/meta.json.",
+        "properties": {
+          "ai_badge": {
+            "title": "Ai Badge",
+            "type": "string"
+          },
+          "ai_notice": {
+            "title": "Ai Notice",
+            "type": "string"
+          },
+          "ai_warning": {
+            "title": "Ai Warning",
+            "type": "string"
+          },
+          "attributions": {
+            "$ref": "#/components/schemas/Attributions"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "ai_notice",
+          "ai_badge",
+          "ai_warning",
+          "attributions"
+        ],
+        "title": "PublicMeta",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "title": "Kids Outing Finder API",
+    "version": "0.2.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/v1/meta": {
+      "get": {
+        "description": "Return the AI notice, the answer label, the attributions and the version.",
+        "operationId": "getMeta",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicMeta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Meta",
+        "tags": [
+          "meta"
+        ]
+      }
+    }
+  }
+}

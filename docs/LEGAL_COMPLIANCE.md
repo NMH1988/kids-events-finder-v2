@@ -206,7 +206,11 @@ The users are parents, but the app handles data about children, who are speciall
   after it was last saved, deleted by the same cleaner and when the memory is loaded, and
   "Forget everything" deletes all of it at once, together with any file the app could not load
   and any temporary copy; push subscriptions are deleted after the trip date; logs never contain
-  message content, ages, budgets or keys.
+  message content, ages, budgets or keys. **v2 (T6.1):** there are no access logs, so no request
+  line with a query string such as `?age=` is ever written: uvicorn runs with `access_log=False`
+  (`api/serve.py`), no Caddy site has a `log` directive, and Caddy's default logger drops handler
+  errors (`exclude http.log.error`), whose lines carry the request URI; the end-to-end test
+  checks the uvicorn and Caddy output, also with the API stopped.
 - **2.8 Data subject rights.** Parents can delete their data (and export it where stored on the
   server) without contacting support. Long-term memory (T5.11) is listed in the sidebar and deleted
   with "Forget everything", which is offered whenever something is remembered, also while the
@@ -216,13 +220,17 @@ The users are parents, but the app handles data about children, who are speciall
 - **2.9 Security.** Keys only through `config.get_secret()`, never logged or shown; HTTPS only;
   invite codes and rate limits protect the deployed app. Every length limit on the parent's text
   (question, reject reason, edited values, folded length) is enforced on the server, not only by
-  the text box, so the privacy check stays fast.
+  the text box, so the privacy check stays fast. **v2 (T6.1):** request bodies on `/api` are
+  limited to `config.API_MAX_BODY_BYTES` (64 KiB) both at Caddy (`request_body`) and in FastAPI
+  (`api/app/security/requests.py`); the API answers with fixed error types only. Known vulnerabilities in Python packages fail CI (`pip-audit`), except the owner's reviewed exceptions in `data/audit_exceptions.json` (per package version, with the reason and a review date).
 - **2.10 No tracing, quiet logs.** No LangSmith or other third-party tracing, observability or
   error-reporting service (they would receive messages, age groups and trip settings): the tracing
   switches in `config.TRACING_ENV_OFF` are forced off in `src/llm.py`. Libraries that log request
   bodies at DEBUG (`config.QUIET_LOGGERS`) are capped at `config.LOG_LEVEL` (INFO). The app's own
   logs hold only event names and error types. Adding any such service is an owner decision that
-  updates the processor register first.
+  updates the processor register first. **v2 (T6.1):** the same holds for the API and the web
+  server: no access logs (2.7), no error-reporting script in `web/` (3.1), and the API logs only
+  event names and error types.
 - **2.11 Long-term memory (T5.11).** Off by default; the parent switches it on in the sidebar
   ("Remember our preferences on this computer", consent; the switch's help text says what is
   kept, that it goes to the AI model with each question, that everyone using the app on that
@@ -270,7 +278,12 @@ The users are parents, but the app handles data about children, who are speciall
   features the parent explicitly uses or switches on.
 - **3.3** Adding any tracker or non-essential storage is an owner decision and requires a consent
   tool and an update of this file first.
-- **3.4 Nothing from third-party hosts.** (owner decision 2026-11-25, T1.10) Fonts, icons, images,
+- **3.4 Nothing from third-party hosts.** (owner decision 2026-11-25, T1.10) **v2 (T6.1):** the
+  same rule covers `web/`; it is enforced by the Content Security Policy (`default-src 'self'`,
+  hashes for the framework's inline scripts, Trusted Types) in `caddy/snippets.caddy` and by the
+  build scan (`web/scripts/scan-build.ts`), which fails CI on any load from another host, any
+  absolute URL not on the reviewed list `web/scan-allowlist.json` and any key-shaped string.
+  Fonts, icons, images,
   map tiles, stylesheets and scripts that the page loads by itself come from the app itself: the
   fonts and Material Symbols shipped inside Streamlit (6.4), emoji, or files the owner approved.
   None is loaded from another host, because each such load sends the parent's IP address to that
@@ -297,7 +310,9 @@ The users are parents, but the app handles data about children, who are speciall
 - **4.1 Disclosure (Art. 50, in force since 2 August 2026).** The chat clearly says the parent is
   talking to an AI (notice above the chat), every answer is labelled "AI-generated" and carries a
   machine-readable marker (a hidden element with `data-ai-generated="true"`), and the About page
-  says so.
+  says so. **v2 (T6.1):** the notice text is one constant (`config.AI_NOTICE`), served by
+  `GET /api/v1/meta` and exported to `packages/meta/meta.json`; the web build prerenders it into
+  the static start page, so it shows even when the API is down or JavaScript is off.
 - **4.2 No manipulation (Art. 5).** No techniques that exploit the vulnerability of children or
   pressure parents (no fake urgency, no dark patterns). The system prompt forbids urgency and
   scarcity claims and claims about a child's development (5.5); red-team cases in
@@ -351,7 +366,14 @@ Affiliate links are **off** in the Capstone version. Before they are switched on
   (each model is named in the processor register with the date its terms were checked; a new or
   changed model updates that row in the same PR); data sets follow 6.3. Any GPL/AGPL/SSPL, "non-commercial"
   or unclear licence needs the owner's decision first. Check the licence when adding or upgrading a
-  dependency in `pyproject.toml`.
+  dependency in `pyproject.toml`. **v2 (T6.1):** the same applies to `package.json`,
+  `pnpm-lock.yaml` and the CI tools (Node.js, pnpm, Caddy, pip-audit, Playwright's Chromium), each
+  pinned in `.github/workflows/ci.yml` or `package.json`. CI checks the whole Python and npm trees
+  with `scripts/check_licences.py` against an allowlist: the licences above plus the owner's
+  decisions recorded per package and version in `data/licence_decisions.json` (the first ones on
+  2026-12-15; numpy, pillow and regex as decided in T2.2, below, for their declared expressions);
+  anything else fails. The parts a wheel bundles are not in the declared expression, so they stay
+  with T2.2's records below and T2.3's offline listing.
   **Licence records of numpy, pillow and regex (owner decisions 2026-12-15, T2.2).** These three
   indirect dependencies declare licence expressions that are not on the list above word for word,
   and their wheels bundle parts that the expressions do not name. The records below cover only the

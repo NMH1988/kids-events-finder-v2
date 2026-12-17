@@ -1,0 +1,21 @@
+{
+  "about": "Known vulnerabilities that pip-audit in CI skips, each decided by the owner for one package version, with the reason and the date by which it is reviewed again (T6.1, owner decision 2026-12-15). scripts/audit_exceptions.py turns this list into pip-audit's --ignore-vuln options and fails when an installed version differs or a review date has passed, so an exception never outlives its reason. Any vulnerability not listed here still fails CI.",
+  "exceptions": [
+    {
+      "package": "chromadb",
+      "version": "1.5.9",
+      "ids": ["PYSEC-2026-311", "GHSA-f4j7-r4q5-qw2c", "CVE-2026-45829", "PYSEC-2026-3813", "GHSA-2wm9-hf6c-p5cr", "CVE-2026-45830", "PYSEC-2026-3814", "GHSA-36p7-vc44-83pf", "CVE-2026-45833", "PYSEC-2026-3815", "GHSA-xph7-9rjv-w5fr", "CVE-2026-45831"],
+      "reason": "All four advisories are in Chroma's server mode: its HTTP API (/api/v2, code injection through a model repository with trust_remote_code) and its tenant authorisation (RBAC). The app runs Chroma embedded only (chromadb.PersistentClient in src/rag/index.py, CLAUDE.md), starts no Chroma server and never sets trust_remote_code. No fixed version on PyPI on 2026-12-15 (1.5.9 is the newest).",
+      "decided_on": "2026-12-15",
+      "review_by": "2027-01-15"
+    },
+    {
+      "package": "orjson",
+      "version": "3.13.0",
+      "ids": ["PYSEC-2026-4403", "GHSA-8w9h-qcf8-jg86", "CVE-2026-111182", "PYSEC-2026-4404", "GHSA-gxwc-9pfr-x84p", "CVE-2026-111186", "PYSEC-2026-4405", "GHSA-xx49-6mph-j9xm", "CVE-2026-111189", "PYSEC-2026-4406", "GHSA-x24x-6cph-g679", "CVE-2026-120506"],
+      "reason": "orjson comes in only through chromadb and langsmith; the app's own code and the API never call it (FastAPI uses the standard json module, LangSmith tracing is forced off in src/llm.py, LEGAL 2.10). In chromadb 1.5.9 only its HTTP client and server modules import orjson (chromadb/api/fastapi.py, async_fastapi.py, base_http_client.py, server/fastapi), which the embedded client does not load; request bodies to our API reach Pydantic, not orjson (checked in the installed packages on 2026-12-15). No fixed version on PyPI on 2026-12-15 (3.13.0 is the newest).",
+      "decided_on": "2026-12-15",
+      "review_by": "2027-01-15"
+    }
+  ]
+}

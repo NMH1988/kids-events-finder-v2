@@ -94,10 +94,10 @@ _MONEY = re.compile(
     re.IGNORECASE,
 )
 # Shown with every answer (AI Act Art. 50, LEGAL_COMPLIANCE 4.1): a violet badge with the warning
-# under it as body text (T5.5). The hidden element is the machine-readable marker: fixed text, no
-# user or model content.
-AI_BADGE = "AI-generated"
-AI_WARNING = "This answer can be wrong; check the official websites."
+# under it as body text (T5.5); the texts live in src/config.py, which the API serves too (T6.1).
+# The hidden element is the machine-readable marker: fixed text, no user or model content.
+AI_BADGE = config.AI_BADGE
+AI_WARNING = config.AI_WARNING
 AI_MARKER_HTML = (
     '<span hidden data-ai-generated="true" data-generator="kids-events-finder" '
     'data-disclosure="EU AI Act Art. 50"></span>'
@@ -824,10 +824,7 @@ def render_chat(settings: Settings) -> None:
         )
         return
 
-    st.info(
-        "🤖 You are chatting with an AI assistant, not a person. Its answers are AI-generated and "
-        "can be wrong. Please don't type names, exact ages, health information or contact details."
-    )
+    st.info(config.AI_NOTICE)
     stale = ss.pop("stale_warning", None)
     if stale:
         st.warning(stale)

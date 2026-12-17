@@ -1,0 +1,10 @@
+{
+  "name": "@kof/meta",
+  "private": true,
+  "description": "The public texts (AI notice, answer label, attributions, version), exported from the API's model by scripts/export_public_meta.py.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    "./meta.json": "./meta.json"
+  }
+}

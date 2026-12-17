@@ -1,7 +1,21 @@
 """Settings, limits and the supported countries, kept in one place instead of magic numbers."""
 
 import os
+from importlib import metadata
 from pathlib import Path
+
+PACKAGE_NAME = "kids-events-finder"
+# Used only when the project is not installed (pyproject.toml's version stays the source).
+FALLBACK_VERSION = "0.2.0"
+
+
+def _package_version() -> str:
+    """Return the installed package's version, or the fixed fallback when it is not installed."""
+    try:
+        return metadata.version(PACKAGE_NAME)
+    except metadata.PackageNotFoundError:
+        return FALLBACK_VERSION
+
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT / "data"
@@ -15,6 +29,15 @@ EVAL_RESULTS_DIR = DATA_DIR / "eval_runs"
 CHROMA_DIR = ROOT / "chroma"
 CHROMA_COLLECTION = "kid_places"
 PROMPTS_DIR = Path(__file__).resolve().parent / "prompts"
+
+# --- Public texts (AI Act Art. 50, LEGAL_COMPLIANCE 4.1), shared by Streamlit and the API ---
+AI_NOTICE = (
+    "🤖 You are chatting with an AI assistant, not a person. Its answers are AI-generated and "
+    "can be wrong. Please don't type names, exact ages, health information or contact details."
+)
+# Shown with every answer (T5.5): a violet badge, with the warning under it as body text.
+AI_BADGE = "AI-generated"
+AI_WARNING = "This answer can be wrong; check the official websites."
 
 # --- AI provider and models ---
 # Any OpenAI-compatible provider works: switching (e.g. to an account with a DPA and zero data
@@ -176,10 +199,21 @@ RRF_K = 60
 MULTI_QUERY_COUNT = 3
 RERANK_CANDIDATES = 8
 
+# --- v2 API (T6.1) ---
+API_PREFIX = "/api/v1"
+# Largest request body the API reads; Caddy enforces the same limit in front of it (LEGAL 2.9).
+API_MAX_BODY_BYTES = 64 * 1024
+API_HOST = "127.0.0.1"
+API_PORT = 8000
+
 # --- External services (no personal data is sent: only city, country, dates, categories) ---
 HTTP_TIMEOUT_SECONDS = 15
 # Overpass, Open-Meteo and Ticketmaster ask for an identifying User-Agent with a contact.
-HTTP_USER_AGENT = "kids-events-finder/0.3 (+https://github.com/NMH1988/kids-events-finder)"
+# The version comes from the package metadata (pyproject.toml), with a fixed fallback when the
+# project is not installed; the public v2 repository is the contact (T6.1).
+APP_VERSION = _package_version()
+REPOSITORY_URL = "https://github.com/NMH1988/kids-events-finder-v2"
+HTTP_USER_AGENT = f"kids-events-finder/{APP_VERSION} (+{REPOSITORY_URL})"
 GEOCODING_URL = "https://geocoding-api.open-meteo.com/v1/search"
 WEATHER_URL = "https://api.open-meteo.com/v1/forecast"
 OVERPASS_URL = "https://overpass-api.de/api/interpreter"

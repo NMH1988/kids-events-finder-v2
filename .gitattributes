@@ -1,2 +1,10 @@
 # Parallel PRs all add a line at the top of the progress index; keep both lines on a merge.
 docs/PROGRESS.md merge=union
+
+# Generated and shared files keep LF endings on every system, so the drift checks compare bytes.
+packages/** text eol=lf
+web/** text eol=lf
+data/licence_decisions.json text eol=lf
+data/audit_exceptions.json text eol=lf
+*.caddy text eol=lf
+Caddyfile text eol=lf
