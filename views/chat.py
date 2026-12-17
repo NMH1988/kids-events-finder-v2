@@ -9,6 +9,7 @@ import time
 import uuid
 from collections.abc import Callable
 from datetime import date, timedelta
+from typing import Literal
 
 import streamlit as st
 from langgraph.checkpoint.memory import InMemorySaver
@@ -19,10 +20,12 @@ from src.agent.runner import (
     InputRejected,
     StaleDecision,
     TurnResult,
+    TurnStopped,
     check_input,
     decision_problem,
     resume_turn,
     start_turn,
+    thread_waits,
 )
 from src.feedback import delete_shared_feedback, purge_old_feedback, save_feedback
 from src.llm import MissingAPIKeyError
@@ -31,14 +34,15 @@ from src.safe_text import short_hash
 from src.tools.external import (
     ATTRIBUTION_TICKETMASTER,
     CC_BY_4_URL,
-    OPEN_METEO_URL,
     OSM_COPYRIGHT_URL,
-    TRANSITOUS_SOURCES_URL,
+    TRANSITOUS_CREDIT,
+    WEATHER_CREDIT,
 )
 from src.tools.registry import RagSettings
 from views.browse import category_label
 from views.memory import memory_store
 from views.sidebar import Settings
+from views.trip_plan import render_trip_plan
 
 logger = logging.getLogger(__name__)
 
@@ -70,10 +74,8 @@ TOOL_EXPLANATIONS = {
 ATTRIBUTIONS = {
     "find_nearby_places": f"Data © [OpenStreetMap contributors]({OSM_COPYRIGHT_URL}), ODbL",
     "search_family_events": ATTRIBUTION_TICKETMASTER,
-    "get_weather_forecast": f"Weather data by [Open-Meteo.com]({OPEN_METEO_URL}) "
-    f"([CC BY 4.0]({CC_BY_4_URL}))",
-    "find_train_connection": f"Journeys by [Transitous]({TRANSITOUS_SOURCES_URL}) and its data "
-    f"sources; street data © [OpenStreetMap contributors]({OSM_COPYRIGHT_URL}) (ODbL)",
+    "get_weather_forecast": WEATHER_CREDIT,
+    "find_train_connection": TRANSITOUS_CREDIT,
 }
 # The geocoder's credit under an answer: `ATTRIBUTION_GEOCODING` with the licence linked.
 GEOCODING_CREDIT = (
@@ -124,6 +126,8 @@ REPEATED_IDS_WARNING = (
 LINK_NOTE_ICON = ":material/link:"
 PROGRESS_TITLE = "Working on your question…"
 PROGRESS_DONE = "Done"
+# Shown for any error the runner does not name (T5.4 keeps today's text); never the error's own.
+TURN_FAILED_MESSAGE = "Something went wrong while calling the model service. Please try again."
 
 
 @st.cache_resource
@@ -239,6 +243,8 @@ def _store_result(result: TurnResult, question: str, model: str) -> None:
             "tools": result.tools_used,
             "sources": result.sources_used,
             "calculations": result.calculations,
+            "trip_plan": result.trip_plan,
+            "party": result.party,
             "grounding": result.grounding,
             "remembered": result.remembered,
             "tokens": (result.input_tokens, result.output_tokens),
@@ -248,57 +254,17 @@ def _store_result(result: TurnResult, question: str, model: str) -> None:
 
 
 def _render_calculations(message: dict) -> None:
-    """Show the app's own ticket and budget figures from the tool results, not the model's text."""
+    """Show the trip plan box from the tool results, or warn about amounts the app did not sum."""
+    # The box holds the journeys, the weather and the app's own ticket and budget figures (T5.3),
+    # so times and money never depend on the model's text.
+    render_trip_plan(message)
     calc = message.get("calculations") or {}
-    tickets, budget = calc.get("compare_train_tickets"), calc.get("check_budget")
-    if not tickets and not budget:
+    if not calc.get("compare_train_tickets") and not calc.get("check_budget"):
         if _MONEY.search(message.get("content") or ""):
             st.caption(
                 "⚠️ Amounts in this answer were not calculated by the app in this step. Check "
                 "bahn.de and the official websites."
             )
-        return
-    with st.container(border=True):
-        st.markdown("**🧮 Calculated by the app** (from its fare table and your amounts)")
-        if tickets and tickets.get("options"):
-            st.dataframe(
-                [
-                    {
-                        "Option": o["label"],
-                        "Total (EUR)": o["total_eur"],
-                        "Checked": o["checked_on"],
-                    }
-                    for o in tickets["options"]
-                ],
-                hide_index=True,
-                use_container_width=True,
-            )
-            for warning in tickets.get("warnings") or []:
-                st.caption(f"⚠️ {warning}")
-        if budget:
-            st.dataframe(
-                [
-                    {"Cost": i.get("label", ""), "Amount (EUR)": i.get("amount_eur")}
-                    for i in budget.get("items", [])
-                ],
-                hide_index=True,
-                use_container_width=True,
-            )
-            unknown = ", ".join(budget.get("unknown_items") or []) or "none"
-            remaining = budget["remaining_eur"]
-            left = (
-                f"{remaining:.2f} EUR left"
-                if remaining >= 0
-                else f"{-remaining:.2f} EUR over budget"
-            )
-            st.text(
-                f"Known total {budget['known_total_eur']:.2f} EUR of {budget['budget_eur']:.2f} "
-                f"EUR · {left} · still unknown: {unknown}"
-            )
-        st.caption(
-            "If a figure in the AI's text differs from this box, this box is right. Prices can "
-            "change: check bahn.de and the official websites before you buy."
-        )
 
 
 def tools_that_ran(message: dict) -> list[dict]:
@@ -809,11 +775,43 @@ def _run(step, question: str, settings: Settings) -> None:
     except MissingAPIKeyError as exc:
         st.error(str(exc))
         return
+    except TurnStopped as exc:
+        # The step limit or a model timeout: the runner's fixed text, never the error's (T5.4).
+        # It is raised only from inside the graph run: on a resume, after the pause was used up,
+        # so no panel waits any more and the chat box opens again (code review round 1).
+        _show_stop("warning", str(exc), drop_panel=True)
+        return
     except Exception as exc:  # noqa: BLE001 - shown as a fixed message, never the error's text
         logger.warning("turn_failed", extra={"type": type(exc).__name__})
-        st.error("Something went wrong while calling the model service. Please try again.")
+        # The error may come before the resume ran (the pause still waits) or after it used the
+        # pause up (code review round 2): the panel goes only when the thread waits no more.
+        # Asked only when a panel is open, so a failed new question costs no extra check.
+        used_up = bool(st.session_state.get("pending")) and not _thread_waits(settings)
+        _show_stop("error", TURN_FAILED_MESSAGE, drop_panel=used_up)
         return
     st.rerun()
+
+
+def _thread_waits(settings: Settings) -> bool:
+    """Return True unless the conversation is known to wait for no approval any more."""
+    try:
+        graph = _graph(settings.model, settings.multi_query, settings.rerank)
+        return thread_waits(graph, st.session_state.thread_id)
+    except Exception as exc:  # noqa: BLE001 - unknown: the panel is kept, as before T5.4
+        logger.warning("pause_check_failed", extra={"type": type(exc).__name__})
+        return True
+
+
+def _show_stop(level: Literal["warning", "error"], text: str, *, drop_panel: bool) -> None:
+    """Show a stopped turn's fixed message; a used-up panel is cleared and the page redrawn."""
+    if drop_panel and st.session_state.get("pending"):
+        st.session_state.pending = None
+        # Redraw at once so the old panel disappears and the chat box opens; the message is
+        # shown after the rerun, as for a stale decision.
+        st.session_state.stop_message = (level, text)
+        st.rerun()
+        return
+    (st.error if level == "error" else st.warning)(text)
 
 
 def render_chat(settings: Settings) -> None:
@@ -833,6 +831,11 @@ def render_chat(settings: Settings) -> None:
     stale = ss.pop("stale_warning", None)
     if stale:
         st.warning(stale)
+    stop = ss.pop("stop_message", None)
+    if stop:
+        # Only the app's own fixed texts are kept here (`_show_stop`, T5.4).
+        level, text = stop
+        (st.error if level == "error" else st.warning)(text)
     if not ss.history and not ss.pending:
         st.markdown("Ask about outings for your child. Try one of these:")
         examples = TRIP_EXAMPLES + EXAMPLES[:2] if settings.trip else EXAMPLES

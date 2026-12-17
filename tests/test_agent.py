@@ -335,6 +335,97 @@ def test_calculations_keep_the_latest_successful_result():
     assert calculations(messages) == {"check_budget": {"total": 2}}
 
 
+def test_trip_plan_keeps_every_successful_train_search_and_forecast():
+    """T5.3: both ways of a trip stay; errors, other tools and non-JSON results are left out."""
+    from src.agent.runner import trip_plan
+
+    messages = [
+        ToolMessage('{"from": "A", "to": "B"}', tool_call_id="1", name="find_train_connection"),
+        ToolMessage('{"city": "B", "days": []}', tool_call_id="2", name="get_weather_forecast"),
+        ToolMessage('{"error": "x"}', tool_call_id="3", name="find_train_connection"),
+        ToolMessage("Error: bad", tool_call_id="4", name="get_weather_forecast"),
+        ToolMessage('{"from": "B", "to": "A"}', tool_call_id="5", name="find_train_connection"),
+        ToolMessage('{"days": [1]}', tool_call_id="6", name="search_knowledge_base"),
+    ]
+    assert trip_plan(messages) == {
+        "trains": [{"from": "A", "to": "B"}, {"from": "B", "to": "A"}],
+        "weather": [{"city": "B", "days": []}],
+    }
+
+
+def test_trip_plan_is_empty_without_plan_tools():
+    """A turn without a train or weather tool gives no plan, so the box shows no journeys."""
+    from src.agent.runner import trip_plan
+
+    messages = [
+        HumanMessage("zoo?"),
+        ToolMessage('{"results": []}', tool_call_id="1", name="search_knowledge_base"),
+        AIMessage("Try the zoo."),
+    ]
+    assert trip_plan(messages) == {}
+
+
+def test_party_comes_from_the_settings_in_the_graph_state():
+    """The party in the box is the app's settings: counts as integers, only known age groups."""
+    from src.agent.runner import party_of
+
+    values = {"trip": TRIP, "children": ["3-5", "6-9", "<b>x</b>"]}
+    assert party_of(values) == {
+        "adults": 2,
+        "deutschlandticket_holders": 0,
+        "children": ["3-5", "6-9"],
+    }
+    assert party_of({"trip": None, "children": []}) == {
+        "adults": None,
+        "deutschlandticket_holders": None,
+        "children": [],
+    }
+
+
+def _echo_train_tool():
+    """A fake train search that answers with the two towns it was given."""
+
+    def find_train_connection(from_city: str, to_town: str) -> str:
+        """Fake external train tool."""
+        return json.dumps({"from": from_city, "to": to_town, "results": []})
+
+    return [StructuredTool.from_function(find_train_connection)]
+
+
+def test_turn_result_holds_both_ways_and_leaves_out_a_rejected_search():
+    """T5.3: a turn's result carries every train search that ran, and the party it ran with."""
+    there = _call("find_train_connection", {"from_city": "Munich", "to_town": "Augsburg"}, "t1")
+    back = _call("find_train_connection", {"from_city": "Augsburg", "to_town": "Munich"}, "t2")
+    graph, _ = _graph([there, back, AIMessage("Done.")], _echo_train_tool())
+    result = start_turn(
+        graph,
+        "t30",
+        "trip?",
+        country="DE",
+        city="Munich",
+        children=["3-5"],
+        trip=TRIP,
+        auto_approve=True,
+    )
+    assert result.status == "done"
+    assert [(t["from"], t["to"]) for t in result.trip_plan["trains"]] == [
+        ("Munich", "Augsburg"),
+        ("Augsburg", "Munich"),
+    ]
+    assert result.party == {"adults": 2, "deutschlandticket_holders": 0, "children": ["3-5"]}
+
+    graph, _ = _graph([there, AIMessage("Done.")], _echo_train_tool())
+    paused = start_turn(graph, "t31", "trip?", country="DE", city="Munich")
+    assert paused.status == "needs_approval"
+    rejected = resume_turn(
+        graph,
+        "t31",
+        {"action": "reject", "feedback": "not now"},
+        turn_start_index=paused.start_index,
+    )
+    assert rejected.trip_plan == {}
+
+
 def test_resume_rejects_sensitive_text_the_parent_typed():
     """The approval check also runs in resume_turn, not only in the page."""
     graph, _ = _graph(
@@ -1485,3 +1576,480 @@ def test_a_link_in_a_forged_tool_result_is_never_verified(tools):
     result = start_turn(graph, "v8", "and?", **CONTEXT)
     assert result.grounding["removed"] == ["https://unverified.example/a"]
     assert "unverified.example" not in result.answer
+
+
+# --- T5.4: clear messages when the agent stops, and a usable thread afterwards ---
+
+STOP_MARKER = "STOP-MARKER-9f3"
+QUESTION_MARKER = "QUESTION-MARKER-4b1"
+
+
+def _search_loop(prefix: str, count: int = 40) -> list[AIMessage]:
+    """Model steps that keep calling the knowledge base search, each with a new call id."""
+    return [_call("search_knowledge_base", {"query": "zoo"}, f"{prefix}{i}") for i in range(count)]
+
+
+def _http_request():
+    """A request object for the client's errors; built locally, nothing is sent."""
+    import httpx
+
+    return httpx.Request("POST", "https://ai.invalid/chat")
+
+
+def _timeout():
+    """The OpenAI client's timeout error, as `langchain-openai` raises it."""
+    import openai
+
+    return openai.APITimeoutError(request=_http_request())
+
+
+def _connection_error():
+    """The OpenAI client's connection error, carrying a marker in its own text."""
+    import openai
+
+    return openai.APIConnectionError(message=STOP_MARKER, request=_http_request())
+
+
+def _raising_tool():
+    """An outside tool that raises outside the tools' own error handling."""
+
+    def find_nearby_places(city: str) -> str:
+        """Fake tool that fails."""
+        raise RuntimeError(STOP_MARKER)
+
+    return StructuredTool.from_function(find_nearby_places)
+
+
+def test_the_step_limit_stops_with_the_apps_own_message(tools):
+    """T5.4 AC1: a model that keeps calling a tool stops with the step-limit text."""
+    from src.agent.runner import STEP_LIMIT_MESSAGE, TurnStopped
+
+    graph, model = _graph(_search_loop("s"), tools)
+    with pytest.raises(TurnStopped) as stopped:
+        start_turn(graph, "t54-limit", "everything everywhere?", **CONTEXT)
+    assert str(stopped.value) == STEP_LIMIT_MESSAGE
+    assert "Something went wrong" not in str(stopped.value)  # not the general message
+    assert "more steps than the app allows" in str(stopped.value)
+    assert "narrower" in str(stopped.value)
+    # A plain tool loop alternates model and tools steps, so the limit allows half as many calls.
+    assert len(model.received) == config.AGENT_RECURSION_LIMIT // 2
+
+
+def test_the_step_limit_after_a_resume_stops_the_same_way(tools, calls):
+    """T5.4 AC1: the limit reached while resuming a rejected step gives the same text."""
+    from src.agent.runner import STEP_LIMIT_MESSAGE, TurnStopped
+
+    graph, _ = _graph(
+        [_call("get_weather_forecast", {"city": "Berlin"}, "w1"), *_search_loop("r")], tools
+    )
+    paused = start_turn(graph, "t54-resume", "weather?", **CONTEXT)
+    assert paused.status == "needs_approval"
+    with pytest.raises(TurnStopped) as stopped:
+        resume_turn(
+            graph,
+            "t54-resume",
+            {"action": "reject", "feedback": "no"},
+            turn_start_index=paused.start_index,
+        )
+    assert str(stopped.value) == STEP_LIMIT_MESSAGE
+
+
+@pytest.mark.parametrize("error", [_timeout, _connection_error], ids=["timeout", "connection"])
+def test_a_model_timeout_or_connection_error_says_the_service_did_not_answer(tools, error):
+    """T5.4 AC2: a timeout or connection error gets the app's text, never the error's own."""
+    from src.agent.runner import NO_ANSWER_MESSAGE, TurnStopped
+
+    graph, _ = _graph([error()], tools)
+    with pytest.raises(TurnStopped) as stopped:
+        start_turn(graph, "t54-timeout", "zoo?", **CONTEXT)
+    assert str(stopped.value) == NO_ANSWER_MESSAGE
+    assert "did not answer in time" in str(stopped.value)
+    assert STOP_MARKER not in str(stopped.value)
+    assert stopped.value.__cause__ is None and stopped.value.__suppress_context__
+
+
+def test_a_timeout_after_a_tool_step_is_named_too(tools, calls):
+    """T5.4 AC2: a timeout on the model step after a tool ran gets the same text."""
+    from src.agent.runner import NO_ANSWER_MESSAGE, TurnStopped
+
+    graph, _ = _graph([_call("search_knowledge_base", {"query": "zoo"}, "k1"), _timeout()], tools)
+    with pytest.raises(TurnStopped) as stopped:
+        start_turn(graph, "t54-timeout2", "zoo?", **CONTEXT)
+    assert str(stopped.value) == NO_ANSWER_MESSAGE
+    assert calls == [("search_knowledge_base", {"query": "zoo"})]
+
+
+def test_any_other_error_is_left_to_the_general_message(tools):
+    """T5.4 AC2: another error is not renamed; the page shows its general text for it."""
+    from src.agent.runner import TurnStopped
+
+    graph, _ = _graph([ValueError(STOP_MARKER)], tools)
+    with pytest.raises(ValueError) as raised:
+        start_turn(graph, "t54-other", "zoo?", **CONTEXT)
+    assert not isinstance(raised.value, TurnStopped)
+
+
+def _stop_turn(scenario: str, tools):
+    """Run a first turn that stops as the scenario says; return the graph, model and thread."""
+    from src.agent.runner import TurnStopped
+
+    thread = f"t54-{scenario}"
+    if scenario == "limit":
+        graph, model = _graph(_search_loop("l"), tools)
+        with pytest.raises(TurnStopped):
+            start_turn(graph, thread, QUESTION_MARKER, **CONTEXT)
+    elif scenario == "reject_then_limit":
+        # Rejecting shifts the steps, so the limit falls right after a model step that called a
+        # tool: the case that left a call without its result before T5.4.
+        steps = [_call("get_weather_forecast", {"city": "Berlin"}, "w1"), *_search_loop("j")]
+        graph, model = _graph(steps, tools)
+        paused = start_turn(graph, thread, QUESTION_MARKER, **CONTEXT)
+        with pytest.raises(TurnStopped):
+            resume_turn(graph, thread, {"action": "reject"}, turn_start_index=paused.start_index)
+    elif scenario == "reject_then_limit_at_review":
+        # As above, but the step the limit falls after calls an outside tool, so the thread
+        # stops with the review step next and no pause written (code review round 1).
+        # The resumed run makes LIMIT // 2 + 1 model calls before the limit (offline probe).
+        steps = [
+            _call("get_weather_forecast", {"city": "Berlin"}, "w1"),
+            *_search_loop("v", config.AGENT_RECURSION_LIMIT // 2),
+            _call("get_weather_forecast", {"city": "Hamburg"}, "w2"),
+        ]
+        graph, model = _graph(steps, tools)
+        paused = start_turn(graph, thread, QUESTION_MARKER, **CONTEXT)
+        with pytest.raises(TurnStopped):
+            resume_turn(graph, thread, {"action": "reject"}, turn_start_index=paused.start_index)
+        snapshot = graph.get_state({"configurable": {"thread_id": thread}})
+        assert snapshot.next == ("human_review",) and not any(t.interrupts for t in snapshot.tasks)
+    elif scenario == "tool_error":
+        steps = [_call("find_nearby_places", {"city": "Berlin"}, "p1")]
+        graph, model = _graph(steps, [*tools, _raising_tool()])
+        with pytest.raises(RuntimeError) as raised:
+            start_turn(graph, thread, QUESTION_MARKER, auto_approve=True, **CONTEXT)
+        assert type(raised.value) is RuntimeError  # the tool's error, not a named stop
+    else:  # "timeout"
+        graph, model = _graph(
+            [_call("search_knowledge_base", {"query": "x"}, "k1"), _timeout()], tools
+        )
+        with pytest.raises(TurnStopped):
+            start_turn(graph, thread, QUESTION_MARKER, **CONTEXT)
+    return graph, model, thread
+
+
+@pytest.mark.parametrize(
+    "scenario",
+    ["limit", "reject_then_limit", "reject_then_limit_at_review", "tool_error", "timeout"],
+)
+def test_the_next_question_runs_normally_after_a_stopped_turn(tools, scenario):
+    """T5.4 AC3: after a stop, the next question's request pairs every call with its result."""
+    graph, model, thread = _stop_turn(scenario, tools)
+    model.responses[:] = [AIMessage("Try the zoo.")]
+    sent_before = len(model.received)
+    result = start_turn(graph, thread, "q2", **CONTEXT)
+    assert result.status == "done" and result.answer == "Try the zoo."
+    assert result.tools_used == []  # the notes belong to the turn that stopped
+    assert _calls_and_results_match(model.received[sent_before][1:])
+    stored = _stored(graph, thread)
+    assert _calls_and_results_match(stored)
+    assert isinstance(stored[-2], HumanMessage) and stored[-2].content == "q2"
+
+
+def test_a_call_left_by_a_stopped_turn_is_answered_as_not_run(tools):
+    """T5.4 AC3: the note is the app's fixed error result, marked as a call that did not run."""
+    from src.agent.runner import STOPPED_NOTE, repair_thread, tool_runs
+
+    graph, _, thread = _stop_turn("reject_then_limit", tools)
+    run_config = {"configurable": {"thread_id": thread}}
+    left = _stored(graph, thread)[-1]
+    assert isinstance(left, AIMessage) and left.tool_calls  # the case before the repair
+    repair_thread(graph, run_config)
+    stored = _stored(graph, thread)
+    note = stored[-1]
+    assert isinstance(note, ToolMessage) and note.tool_call_id == left.tool_calls[0]["id"]
+    assert json.loads(note.content) == {"error": STOPPED_NOTE}
+    assert note.artifact == config.STOPPED_BEFORE_RUN
+    assert tool_runs(stored[-2:])[0]["ran"] is False
+    before = len(stored)
+    repair_thread(graph, run_config)  # nothing left to answer: nothing added
+    assert len(_stored(graph, thread)) == before
+
+
+def test_a_thread_that_waits_for_approval_is_not_repaired(tools):
+    """T5.4: a pause the parent has not decided keeps its calls unanswered and stays resumable."""
+    from src.agent.runner import repair_thread, waiting_pause
+
+    graph, _ = _graph(
+        [_call("get_weather_forecast", {"city": "Berlin"}, "w1"), AIMessage("Ok.")], tools
+    )
+    paused = start_turn(graph, "t54-wait", "weather?", **CONTEXT)
+    run_config = {"configurable": {"thread_id": "t54-wait"}}
+    before = _stored(graph, "t54-wait")
+    repair_thread(graph, run_config)
+    assert _stored(graph, "t54-wait") == before
+    assert waiting_pause(graph.get_state(run_config))[0] == paused.pause_id
+    done = resume_turn(
+        graph, "t54-wait", {"action": "approve"}, turn_start_index=paused.start_index
+    )
+    assert done.status == "done" and done.answer == "Ok."
+
+
+@pytest.mark.parametrize(
+    "scenario",
+    ["limit", "reject_then_limit", "reject_then_limit_at_review", "tool_error", "timeout"],
+)
+def test_a_stopped_turn_logs_only_event_names_and_error_types(tools, scenario, caplog):
+    """T5.4 AC4: the whole log record holds the event name and the error type, no text."""
+    with caplog.at_level(logging.DEBUG):
+        graph, model, thread = _stop_turn(scenario, tools)
+        model.responses[:] = [AIMessage("Fine.")]
+        start_turn(graph, thread, "q2", **CONTEXT)
+    ours = [r for r in caplog.records if r.name == "src.agent.runner"]
+    events = [(r.getMessage(), getattr(r, "type", None)) for r in ours]
+    expected = {
+        "limit": [("turn_step_limit", "GraphRecursionError")],
+        "reject_then_limit": [
+            ("turn_step_limit", "GraphRecursionError"),
+            ("thread_repaired", None),
+        ],
+        "reject_then_limit_at_review": [
+            ("turn_step_limit", "GraphRecursionError"),
+            ("thread_repaired", None),
+        ],
+        "tool_error": [("thread_repaired", None)],
+        "timeout": [("turn_model_unreachable", "APITimeoutError")],
+    }[scenario]
+    assert events == expected
+    for record in caplog.records:
+        whole = str(record.__dict__)
+        assert STOP_MARKER not in whole and QUESTION_MARKER not in whole
+
+
+def test_a_call_cut_before_its_review_never_runs_and_the_old_pause_is_gone(tools, calls):
+    """T5.4 AC3, code and security round 1: a stop before the review step runs nothing later."""
+    from src.agent.runner import STOPPED_NOTE
+
+    graph, model, thread = _stop_turn("reject_then_limit_at_review", tools)
+    model.responses[:] = [AIMessage("Fine.")]
+    sent_before = len(model.received)
+    result = start_turn(graph, thread, "q2", **CONTEXT)
+    assert result.status == "done" and result.tools_used == []
+    assert ("get_weather_forecast", {"city": "Hamburg"}) not in calls
+    assert len(model.received) == sent_before + 1
+    assert any(
+        isinstance(m, ToolMessage) and STOPPED_NOTE in m.content
+        for m in model.received[sent_before]
+    )
+
+
+def test_a_step_that_failed_while_running_is_not_marked_as_not_run(tools):
+    """Security round 1: a call that ran next to a raising one is never recorded as not run."""
+    from src.agent.runner import FAILED_STEP_NOTE, tool_runs
+
+    step = AIMessage(
+        content="",
+        tool_calls=[
+            {"name": "get_weather_forecast", "args": {"city": "Berlin"}, "id": "w1"},
+            {"name": "find_nearby_places", "args": {"city": "Berlin"}, "id": "p1"},
+        ],
+    )
+    graph, model = _graph([step, AIMessage("Fine.")], [*tools, _raising_tool()])
+    with pytest.raises(RuntimeError) as raised:
+        start_turn(graph, "t54-partial", "q1", auto_approve=True, **CONTEXT)
+    assert type(raised.value) is RuntimeError  # the tool's error, not a named stop
+    start_turn(graph, "t54-partial", "q2", **CONTEXT)
+    stored = _stored(graph, "t54-partial")
+    notes = [m for m in stored if isinstance(m, ToolMessage)]
+    assert [json.loads(n.content) for n in notes] == [{"error": FAILED_STEP_NOTE}] * 2
+    assert all(n.artifact is None for n in notes)
+    assert [run["ran"] for run in tool_runs(stored[1:4])] == [True, True]
+    assert _calls_and_results_match(stored)
+
+
+def test_a_call_without_an_id_does_not_break_the_repair():
+    """Security round 1: a call without a string id is skipped, never turned into an error."""
+    from src.agent.runner import unanswered_calls
+
+    step = AIMessage(
+        content="",
+        tool_calls=[
+            {"name": "get_weather_forecast", "args": {"city": "Berlin"}, "id": None},
+            {"name": "search_knowledge_base", "args": {"query": "zoo"}, "id": "k1"},
+        ],
+    )
+    assert [tc["id"] for tc in unanswered_calls([HumanMessage("q"), step])] == ["k1"]
+
+
+@pytest.mark.parametrize("action", ["approve", "reject"])
+@pytest.mark.parametrize("shift", range(-3, 4))
+def test_a_stop_never_leaves_a_pause_waiting(tools, action, shift):
+    """Security round 2: a resumed run that stops never leaves a pause the page would drop."""
+    from src.agent.runner import TurnStopped, waiting_pause
+
+    loop = config.AGENT_RECURSION_LIMIT // 2 + shift
+    steps = [
+        _call("get_weather_forecast", {"city": "Berlin"}, "w1"),
+        *_search_loop("n", loop),
+        _call("get_weather_forecast", {"city": "Hamburg"}, "w2"),
+        AIMessage("Done."),
+    ]
+    graph, _ = _graph(steps, tools)
+    thread = f"t54-sweep-{action}-{shift}"
+    paused = start_turn(graph, thread, "q1", **CONTEXT)
+    try:
+        result = resume_turn(graph, thread, {"action": action}, turn_start_index=paused.start_index)
+    except TurnStopped:
+        assert waiting_pause(graph.get_state({"configurable": {"thread_id": thread}})) is None
+    else:
+        # Not stopped: the run reached the second pause or its answer, never a third state.
+        assert result.status in ("needs_approval", "done")
+        assert (shift, action) != (0, "reject")  # the case `_stop_turn` shows to stop
+
+
+def test_thread_waits_is_true_on_a_pause_and_false_after_a_stopped_resume(tools):
+    """Code review round 3: the page drops a panel only when this says no pause waits."""
+    from src.agent.runner import TurnStopped, thread_waits
+
+    steps = [
+        _call("get_weather_forecast", {"city": "Berlin"}, "w1"),
+        *_search_loop("z", config.AGENT_RECURSION_LIMIT // 2),
+        _call("get_weather_forecast", {"city": "Hamburg"}, "w2"),
+    ]
+    graph, _ = _graph(steps, tools)
+    paused = start_turn(graph, "t54-waits", "q1", **CONTEXT)
+    assert thread_waits(graph, "t54-waits") is True
+    with pytest.raises(TurnStopped):
+        resume_turn(graph, "t54-waits", {"action": "reject"}, turn_start_index=paused.start_index)
+    assert thread_waits(graph, "t54-waits") is False
+    assert thread_waits(graph, "t54-never-used") is False
+
+
+@pytest.mark.parametrize("second", ["reject", "approve"])
+def test_a_decision_after_a_failed_review_never_runs_the_first_one(
+    tools, calls, monkeypatch, second
+):
+    """Security round 3: a review step that failed after taking an edit runs no later decision."""
+    from src.agent import graph as graph_module
+    from src.agent.runner import thread_waits, tool_runs
+
+    real = graph_module._edited_args
+    failures = []
+
+    def failing_once(*args, **kwargs):
+        """Fail the first edit after the decision was taken, as an unexpected error would."""
+        if not failures:
+            failures.append(True)
+            raise RuntimeError(STOP_MARKER)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(graph_module, "_edited_args", failing_once)
+    graph, model = _graph(
+        [_call("get_weather_forecast", {"city": "Berlin"}, "w1"), AIMessage("Fine.")], tools
+    )
+    paused = start_turn(graph, "t54-failed-review", "weather?", **CONTEXT)
+    edit = {"action": "edit", "tool_calls": [{"id": "w1", "args": {"city": "Bonn"}}]}
+    with pytest.raises(RuntimeError) as raised:
+        resume_turn(graph, "t54-failed-review", edit, turn_start_index=paused.start_index)
+    assert type(raised.value) is RuntimeError  # the review step's error, not a named stop
+    assert thread_waits(graph, "t54-failed-review") is False
+    with pytest.raises(StaleDecision):
+        resume_turn(
+            graph,
+            "t54-failed-review",
+            {"action": second},
+            turn_start_index=paused.start_index,
+            expected_pause=paused.pause_id,
+            expected_ids=["w1"],
+        )
+    assert calls == []  # neither the edit nor the second decision ran the outside call
+    result = start_turn(graph, "t54-failed-review", "q2", **CONTEXT)
+    assert result.status == "done" and calls == []
+    stored = _stored(graph, "t54-failed-review")
+    assert tool_runs(stored)[0]["ran"] is False
+    assert _calls_and_results_match(stored)
+
+
+def test_a_new_pause_after_a_failed_review_waits_and_runs_only_its_own_call(
+    tools, calls, monkeypatch
+):
+    """Security round 4: an earlier failed review never makes a later live pause look finished."""
+    from src.agent import graph as graph_module
+    from src.agent.runner import thread_waits, waiting_pause
+
+    real = graph_module._edited_args
+    failures = []
+
+    def failing_once(*args, **kwargs):
+        """Fail the first edit after the decision was taken."""
+        if not failures:
+            failures.append(True)
+            raise RuntimeError(STOP_MARKER)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(graph_module, "_edited_args", failing_once)
+    graph, _ = _graph(
+        [
+            _call("get_weather_forecast", {"city": "Berlin"}, "w1"),
+            _call("get_weather_forecast", {"city": "Hamburg"}, "w2"),
+            AIMessage("Fine."),
+        ],
+        tools,
+    )
+    thread = "t54-new-pause"
+    first = start_turn(graph, thread, "weather?", **CONTEXT)
+    edit = {"action": "edit", "tool_calls": [{"id": "w1", "args": {"city": "Bonn"}}]}
+    with pytest.raises(RuntimeError) as raised:
+        resume_turn(graph, thread, edit, turn_start_index=first.start_index)
+    assert type(raised.value) is RuntimeError  # the review step's error, not a named stop
+    second = start_turn(graph, thread, "and Hamburg?", **CONTEXT)
+    assert second.status == "needs_approval" and second.pause_id != first.pause_id
+    assert thread_waits(graph, thread) is True
+    snapshot = graph.get_state({"configurable": {"thread_id": thread}})
+    assert waiting_pause(snapshot) == (second.pause_id, ["w2"])
+    done = resume_turn(graph, thread, {"action": "approve"}, turn_start_index=second.start_index)
+    assert done.status == "done"
+    assert calls == [("get_weather_forecast", {"city": "Hamburg"})]
+
+
+def test_a_call_cut_by_a_stop_gets_no_source_credit(tools):
+    """T5.4 with T5.5: an outside call a stopped turn never ran is never credited later."""
+    graph, model, thread = _stop_turn("reject_then_limit_at_review", tools)
+    model.responses[:] = [AIMessage("Fine.")]
+    result = start_turn(graph, thread, "q2", **CONTEXT)
+    assert "get_weather_forecast" not in result.sources_used
+
+
+def _raising_train_search():
+    """An outside train search that raises outside the tools' own error handling."""
+
+    def find_train_connection(origin: str, destination: str) -> str:
+        """Fake tool that fails."""
+        raise RuntimeError(STOP_MARKER)
+
+    return StructuredTool.from_function(find_train_connection)
+
+
+@pytest.mark.parametrize("scenario", ["cut_before_review", "failed_while_running"])
+def test_repair_notes_are_never_plan_money_or_link_data(tools, scenario):
+    """Security round 5: a repair note never feeds the trip plan box, the money or the links."""
+    from src.agent.runner import FAILED_STEP_NOTE, STOPPED_NOTE, calculations, trip_plan
+    from src.grounding import allowed_urls
+
+    if scenario == "cut_before_review":  # the weather call is cut before its review
+        graph, model, thread = _stop_turn("reject_then_limit_at_review", tools)
+        note, name = STOPPED_NOTE, "get_weather_forecast"
+    else:  # the train search raised while running
+        steps = [_call("find_train_connection", {"origin": "Bonn", "destination": "Köln"}, "t1")]
+        graph, model = _graph(steps, [*tools, _raising_train_search()])
+        thread = "t54-train-failed"
+        with pytest.raises(RuntimeError):
+            start_turn(graph, thread, "train?", auto_approve=True, **CONTEXT)
+        note, name = FAILED_STEP_NOTE, "find_train_connection"
+    model.responses[:] = [AIMessage("Fine.")]
+    start_turn(graph, thread, "q2", **CONTEXT)
+    stored = _stored(graph, thread)
+    notes = [m for m in stored if isinstance(m, ToolMessage) and m.name == name]
+    assert notes and json.loads(notes[-1].content) == {"error": note}
+    assert trip_plan(stored) == {}
+    assert calculations(stored) == {}
+    without_notes = [m for m in stored if m not in notes]
+    assert allowed_urls(stored) == allowed_urls(without_notes)  # the notes add no link

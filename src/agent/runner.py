@@ -8,7 +8,9 @@ from dataclasses import dataclass, field
 from typing import Any, Literal
 
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+from langgraph.errors import GraphRecursionError
 from langgraph.types import Command
+from openai import APIConnectionError
 
 from src import config, family, memory, privacy_check
 from src.agent.graph import goes_to_review, message_text
@@ -22,6 +24,25 @@ ProgressCallback = Callable[[str], None]
 
 class InputRejected(ValueError):
     """The user's message was empty, too long or held sensitive data; no model call was made."""
+
+
+# The app's own words for a turn that stopped before its answer (T5.4); never the error's text.
+STEP_LIMIT_MESSAGE = (
+    "This question needed more steps than the app allows. "
+    "Try a narrower one, for example one town and one day."
+)
+NO_ANSWER_MESSAGE = "The AI service did not answer in time. Please try again in a moment."
+# What the model reads for a call its stopped turn never ran (T5.4); the app's fixed text.
+STOPPED_NOTE = "This step did not run because the previous turn stopped before it."
+# For a call whose tools step failed while running: some calls of the step may have run, so it
+# is not marked as "did not run" (T5.4, security round 1).
+FAILED_STEP_NOTE = (
+    "This step failed while running, so its result was not kept; it may have run in part."
+)
+
+
+class TurnStopped(RuntimeError):
+    """The turn stopped before its answer (step limit, timeout); its message is the app's own."""
 
 
 class StaleDecision(InputRejected):
@@ -54,6 +75,12 @@ class TurnResult:
     # The app's own calculations in this turn (latest ticket comparison and budget check), shown
     # by the UI from the tool results, so money never depends on the model's text.
     calculations: dict[str, dict] = field(default_factory=dict)
+    # Every successful train search and weather forecast of this turn, in order (T5.3), shown in
+    # the trip plan box from the tool results: {"trains": [...], "weather": [...]}.
+    trip_plan: dict[str, list[dict]] = field(default_factory=dict)
+    # The party the turn ran with, from the app's settings (never the model): adults and
+    # Deutschlandticket holders (None without day trip planning) and the children's age groups.
+    party: dict | None = None
     grounding: dict | None = None
     # Preferences saved to long-term memory in this turn (topic and feeling), shown by the UI.
     remembered: list[dict] = field(default_factory=list)
@@ -137,18 +164,50 @@ def _run_config(thread_id: str, auto_approve: bool, memory_on: bool = False) -> 
     }
 
 
+def _successful_result(message: ToolMessage) -> dict | None:
+    """Return a tool result as a dict, or None when it is not JSON or holds an `error`."""
+    try:
+        data = json.loads(message.content)
+    except json.JSONDecodeError, TypeError:
+        return None
+    if isinstance(data, dict) and not data.get("error"):
+        return data
+    return None
+
+
 def calculations(messages: list) -> dict[str, dict]:
     """Return the latest successful result of each calculation tool among the messages."""
     found: dict[str, dict] = {}
     for message in messages:
         if isinstance(message, ToolMessage) and message.name in config.CALCULATION_TOOLS:
-            try:
-                data = json.loads(message.content)
-            except json.JSONDecodeError, TypeError:
-                continue
-            if isinstance(data, dict) and not data.get("error"):
+            data = _successful_result(message)
+            if data is not None:
                 found[message.name] = data
     return found
+
+
+def trip_plan(messages: list) -> dict[str, list[dict]]:
+    """Return every successful train search and weather forecast among the messages, in order."""
+    # Every search, not the latest: a day trip has a way there and a way back (T5.3). A rejected
+    # call's result holds an `error`, so it is left out like a failed one.
+    plan: dict[str, list[dict]] = {}
+    for message in messages:
+        if isinstance(message, ToolMessage) and message.name in config.PLAN_TOOLS:
+            data = _successful_result(message)
+            if data is not None:
+                plan.setdefault(config.PLAN_TOOLS[message.name], []).append(data)
+    return plan
+
+
+def party_of(values: dict) -> dict:
+    """Return the party from the graph state: the trip settings' counts and the age groups."""
+    trip = values.get("trip") or None
+    children = [b for b in values.get("children") or [] if b in family.AGE_BANDS]
+    return {
+        "adults": int(trip["adults"]) if trip else None,
+        "deutschlandticket_holders": int(trip["deutschlandticket_holders"]) if trip else None,
+        "children": children,
+    }
 
 
 def saved_entry(message: ToolMessage) -> dict | None:
@@ -191,8 +250,9 @@ def tool_runs(messages: list) -> list[dict]:
             answers = results.get(tc["id"])
             if not answers:
                 continue
-            # Known from the fixed marker `human_review` sets, never from the result's text.
-            ran = not any(t.artifact == config.REJECTED_BY_PARENT for t in answers)
+            # Known from the fixed markers `human_review` and `repair_thread` set, never from
+            # the result's text.
+            ran = not any(t.artifact in config.NOT_RUN_MARKERS for t in answers)
             entry = {"name": tc["name"], "args": tc["args"], "ran": ran}
             if tc["name"] == "remember_preference":
                 # The tool also refuses an approved save (memory off, a topic the parent did not
@@ -229,11 +289,16 @@ def _summarise(graph, run_config: dict, start_index: int, started: float) -> Tur
         # The whole thread, which the checkpointer keeps in full (the model sees a trimmed copy).
         sources_used=sources_used(messages),
         calculations=calculations(new),
+        trip_plan=trip_plan(new),
+        party=party_of(snapshot.values),
         remembered=remembered(new),
         input_tokens=sum(u.get("input_tokens", 0) for u in usage),
         output_tokens=sum(u.get("output_tokens", 0) for u in usage),
         seconds=round(time.perf_counter() - started, 2),
     )
+    # Called after a run that returned normally, or for a stale decision only when
+    # `waiting_pause` found a live pause, so no review step here has failed and the
+    # failed-review rule of `waiting_pause` (security round 3) cannot apply.
     interrupts = [i for task in snapshot.tasks for i in task.interrupts]
     if interrupts:
         payload: dict[str, Any] = interrupts[0].value
@@ -253,7 +318,18 @@ def waiting_pause(snapshot) -> tuple[str, list[str]] | None:
     interrupts = [i for task in snapshot.tasks for i in task.interrupts]
     if not interrupts:
         return None
+    # A review step that took a decision and then failed keeps its pause, but LangGraph would
+    # answer any later decision with the first one it stored: such a pause waits no more, so a
+    # later Reject can never run an earlier edit (security round 3). Only the error's presence
+    # is read, never its text.
+    if any(task.error for task in snapshot.tasks if task.interrupts):
+        return None
     return interrupts[0].id, [tc["id"] for tc in interrupts[0].value.get("tool_calls", [])]
+
+
+def thread_waits(graph, thread_id: str) -> bool:
+    """Return True when the conversation waits for the parent's decision on a pause."""
+    return waiting_pause(graph.get_state({"configurable": {"thread_id": thread_id}})) is not None
 
 
 def _message_count(graph, run_config: dict) -> int:
@@ -300,9 +376,61 @@ def _execute(
 ) -> None:
     """Run the graph until it ends or pauses, reporting each step's label as it finishes."""
     memory_on = memory.switched_on(run_config)
-    for chunk in graph.stream(graph_input, run_config, stream_mode="updates"):
-        if progress and isinstance(chunk, dict):
-            progress = _report(progress, progress_labels(chunk, auto, memory_on))
+    try:
+        for chunk in graph.stream(graph_input, run_config, stream_mode="updates"):
+            if progress and isinstance(chunk, dict):
+                progress = _report(progress, progress_labels(chunk, auto, memory_on))
+    # Only the event name and the error type are logged, and the parent sees the app's own
+    # words: the error's text is never shown or logged (LEGAL_COMPLIANCE 2.10, T5.4).
+    except GraphRecursionError as exc:
+        logger.warning("turn_step_limit", extra={"type": type(exc).__name__})
+        raise TurnStopped(STEP_LIMIT_MESSAGE) from None
+    except APIConnectionError as exc:  # also the client's timeout, APITimeoutError
+        logger.warning("turn_model_unreachable", extra={"type": type(exc).__name__})
+        raise TurnStopped(NO_ANSWER_MESSAGE) from None
+
+
+def unanswered_calls(messages: list) -> list[dict]:
+    """Return the tool calls of the thread's last model step that have no result after it."""
+    for i in range(len(messages) - 1, -1, -1):
+        if isinstance(messages[i], AIMessage):
+            answered = {m.tool_call_id for m in messages[i + 1 :] if isinstance(m, ToolMessage)}
+            # A call without a string id cannot be answered (a ToolMessage needs one); it is left
+            # as it is rather than breaking every later question (security round 1).
+            return [
+                tc
+                for tc in messages[i].tool_calls
+                if isinstance(tc.get("id"), str) and tc["id"] not in answered
+            ]
+    return []
+
+
+def repair_thread(graph, run_config: dict) -> None:
+    """Answer the calls a stopped turn left without results, so the next request is valid."""
+    # A turn cut by the step limit or an error can end right after a model step that called
+    # tools; the next request would then send calls without results, which the provider refuses
+    # (T5.4). A thread that waits for the parent keeps its pause.
+    snapshot = graph.get_state(run_config)
+    if waiting_pause(snapshot) is not None:
+        return
+    missing = unanswered_calls(snapshot.values.get("messages", []))
+    if not missing:
+        return
+    # A tools step that raised has run some of its calls; only a step that never started is
+    # marked as "did not run". The task's error is only tested, never read or logged.
+    failed = any(task.name == "tools" and task.error for task in snapshot.tasks)
+    notes = [
+        ToolMessage(
+            content=json.dumps({"error": FAILED_STEP_NOTE if failed else STOPPED_NOTE}),
+            tool_call_id=tc["id"],
+            name=tc["name"],
+            # The app's fixed marker that this call did not run, as for a rejected one.
+            artifact=None if failed else config.STOPPED_BEFORE_RUN,
+        )
+        for tc in missing
+    ]
+    graph.update_state(run_config, {"messages": notes}, as_node="tools")
+    logger.warning("thread_repaired")
 
 
 def _report(progress: ProgressCallback, labels: list[str]) -> ProgressCallback | None:
@@ -333,6 +461,8 @@ def start_turn(
     """Send the parent's message with the chosen context and run until done or a pause."""
     text = check_input(text)
     run_config = _run_config(thread_id, auto_approve, memory_on)
+    # Before the turn's start is counted, so the notes belong to the turn that stopped.
+    repair_thread(graph, run_config)
     start = turn_start_index if turn_start_index is not None else _message_count(graph, run_config)
     started = time.perf_counter()
     if progress:
