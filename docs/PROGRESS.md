@@ -25,6 +25,9 @@ Keep the entry short and record what the code does not say: decisions, gotchas, 
 ## Entries
 
 - [2026-12-15 · T5.22 Runner checks while a pause waits, T5.23 stopped turns in the evaluation: tickets and criteria · PR #33 (refs #31, #32)](progress/2026-12-15-T5.22.md)
+- [2026-12-15 · T6.2 Reviewer agents know the v2 stack: TypeScript, pnpm and Caddy · PR #5 (closes #3)](progress/2026-12-15-T6.2.md)
+- [2026-12-15 · T2.6 Chroma stays embedded: the four chromadb server advisories, proven unused · PR #30 (closes #27)](progress/2026-12-15-T2.6.md)
+- [2026-12-15 · T1.14 Per-reviewer shell command allowlist: ticket and criteria · PR #35 (refs #34)](progress/2026-12-15-T1.14.md)
 - [2026-12-15 · T5.4 Clear messages when the agent stops · PR #19 (closes #6)](progress/2026-12-15-T5.4.md)
 - [2026-12-15 · T2.2 Licence decision for numpy, pillow and regex · PR #28 (closes #10)](progress/2026-12-15-T2.2.md)
 - [2026-12-15 · T2.4 Pin langgraph-sdk to the last orjson release instead of meteorjson · PR #20 (closes #13)](progress/2026-12-15-T2.4.md)

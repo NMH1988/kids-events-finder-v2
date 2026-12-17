@@ -11,7 +11,7 @@ from src.tools.registry import RagSettings, build_tools
 
 
 def build_retriever(*, with_helper: bool = True) -> AdvancedRetriever:
-    """Build the retriever on the persisted index; BM25 alone if the index is not built yet."""
+    """Build the retriever on the persisted index; BM25 alone if it is not built or is refused."""
     embeddings = llm.build_embeddings()
     store = open_index(embeddings)
     helper = llm.build_chat_model(config.HELPER_MODEL) if with_helper else None
