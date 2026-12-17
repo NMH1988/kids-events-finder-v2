@@ -13,13 +13,13 @@ Deadline: **2026-12-16**. Case 2 (AI agent for task automation) with an advanced
 | Vector database (ChromaDB) | `src/rag/index.py` | Done |
 | RAG (here advanced: multi-query, hybrid, RRF, filters, rerank) | `src/rag/retriever.py` | Done |
 | Function calling / tool integration with external APIs | `src/tools/` (8 tools, 4 external APIs: OSM, Ticketmaster, Open-Meteo, Transitous; the internal `remember_preference` writes the long-term memory, T5.11) | Done |
-| Multi-step reasoning | LangGraph agent loop: model, tools, human-in-the-loop approval, grounding check (`src/agent/graph.py`) | Done |
+| Multi-step reasoning | LangGraph agent loop: model, tools, human-in-the-loop approval, grounding check (`src/agent/graph.py`); the runner's checks on a new question or an edit while a pause waits planned in T5.22 | Done |
 | Short-term memory | LangGraph checkpointer: the conversation per thread (`views/chat.py`); the history sent to the model is trimmed to a token budget (`history_for_model` in `src/agent/graph.py`, T5.11) | Done |
 | Long-term memory | LangGraph Store passed to the graph: the family's activity preferences across conversations, opt-in, saved on this computer, written by the `remember_preference` tool only after the parent approves each save (human in the loop) and read into the system prompt (`src/memory.py`, T5.11) | Done (T5.11) |
 | Interactive prototype ("Streamlit or another interface" for Case 2) | `app.py`, `views/` (Streamlit) | Done |
 | User interface and interaction quality (evaluation criterion "Outcome quality") | `views/`; Epic 5 in `docs/IMPLEMENTATION_PLAN.md` (T5.1-T5.5, T5.7, T5.13-T5.17, T5.19, T5.20); design in `docs/design/ui-design-spec.md` (T5.12) | Works; improvements planned in Epic 5 |
 | Prompt engineering best practices | `src/prompts/agent_system.md` (role, process, rules, format, injection rule) | Done (reviewed for O2, T1.5) |
-| Evaluation: accuracy and responsiveness, user testing | `scripts/evaluate_*.py`, `docs/EVALUATION.md`; offline red-team tests (T5.6) | Retrieval, agent and red-team runs done 2026-11-24 (O4, T1.8); red-team cases offline only from now on (owner decision 2026-11-24, T5.6 to do); **user tests (O5) to do** |
+| Evaluation: accuracy and responsiveness, user testing | `scripts/evaluate_*.py`, `docs/EVALUATION.md`; offline red-team tests (T5.6); stopped turns counted in the agent evaluation (T5.23) | Retrieval, agent and red-team runs done 2026-11-24 (O4, T1.8); red-team cases offline only from now on (owner decision 2026-11-24, T5.6 to do); **user tests (O5) to do** |
 | Ethical considerations documented | `docs/ETHICS.md` | Done |
 | Presentation using SCR or SMART; 10 minutes + 5 for questions, six points: problem, solution, data, evaluation, challenges, what's next (the talk itself is optional but recommended) | README SCR section, `docs/PRESENTATION.md` | Outline done (six points) |
 
