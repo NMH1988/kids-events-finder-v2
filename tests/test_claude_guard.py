@@ -873,6 +873,29 @@ def test_the_tools_check_catches_hidden_tools(front):
     assert tools_line_problem(f"---\nname: x\n{front}\n---\nbody")
 
 
+FRONT_MATTER_KEYS = ["name", "description", "tools"]
+
+
+def front_matter_keys(text: str) -> list[str]:
+    """Return the key of every front-matter line, in order (a blank key for an indented line)."""
+    return [line.split(":", 1)[0].strip() for line in front_matter_lines(text)]
+
+
+@pytest.mark.parametrize("path", AGENTS, ids=lambda path: path.name)
+def test_every_agent_front_matter_is_name_description_tools(path):
+    """The front matter holds exactly name, description and tools, so no setting slips in."""
+    assert front_matter_keys(path.read_text(encoding="utf-8")) == FRONT_MATTER_KEYS
+
+
+@pytest.mark.parametrize(
+    "extra", ["description: x", "permissionMode: acceptEdits", "model: x", "hooks: {}"]
+)
+def test_the_front_matter_check_catches_an_added_line(extra):
+    """A second description or a new setting after the tools line fails the check."""
+    text = "---\nname: x\ndescription: y\ntools: Read\n" + extra + "\n---\nbody"
+    assert front_matter_keys(text) != FRONT_MATTER_KEYS
+
+
 def front_matter_tools_line(path: Path) -> str:
     """Return an agent's tools line."""
     lines = front_matter_lines(path.read_text(encoding="utf-8"))
