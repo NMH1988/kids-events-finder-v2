@@ -24,6 +24,7 @@ Keep the entry short and record what the code does not say: decisions, gotchas, 
 
 ## Entries
 
+- [2026-12-15 · T5.21 No live formula in a table's CSV download: ticket and criteria · PR #18 (refs #15)](progress/2026-12-15-T5.21.md)
 - [2026-12-15 · T5.22 Runner checks while a pause waits, T5.23 stopped turns in the evaluation: tickets and criteria · PR #33 (refs #31, #32)](progress/2026-12-15-T5.22.md)
 - [2026-12-15 · T6.2 Reviewer agents know the v2 stack: TypeScript, pnpm and Caddy · PR #5 (closes #3)](progress/2026-12-15-T6.2.md)
 - [2026-12-15 · T2.6 Chroma stays embedded: the four chromadb server advisories, proven unused · PR #30 (closes #27)](progress/2026-12-15-T2.6.md)
