@@ -208,21 +208,18 @@ def test_no_one_checks_out_someone_elses_pr():
     assert "Never check out someone else's PR or branch in this folder" in skill
 
 
-def test_security_reviewer_keeps_attack_cases_apart_from_pr_code():
-    """Scratch cases run from their own folder, so a PR's conftest.py is never loaded."""
+def test_security_reviewer_proposes_attack_cases_and_runs_none_of_its_own():
+    """T1.14: no scratch folder and no file written; cases go into the report as proposed tests."""
     text = read("security-reviewer.md")
     step3 = section(text, "## Step 3")
     assert "no pytest, no `git archive` and no import of its code" in text
-    assert "Step 3 runs only on the owner's own non-fork PR;" in step3
-    assert "with no PR number, only after the branch guard" in step3
-    assert "a `pytest.ini` of its own" in step3
-    assert '"<scratch>/cases"' in step3
-    assert "<scratch>/tree" in step3
-    assert "Use the repo as `PYTHONPATH` only when `git rev-parse HEAD` equals" in step3
-    assert (
-        "and `git status --short` is empty; otherwise extract `git archive <SHA>` of the audited"
-        " commit into `<scratch>/tree` and use that"
-    ) in step3
+    assert "write the case into the report as a proposed test" in step3
+    assert "Proposed tests only." in step3
+    for gone in ("mktemp", "<scratch>", "git archive <SHA>` into", "tar -x"):
+        assert gone not in step3
+    rules = section(text, "## Ground rules")
+    assert "no `mktemp`, `mkdir`, `rm`, `git archive` or `tar`" in rules
+    assert "no file written" in rules
 
 
 def test_claude_md_counts_only_the_owners_reviewer_reports():
@@ -765,14 +762,14 @@ RUNNER = (
     r"|playwright|caddy|bun|bunx|deno|uvx|pipx)(?:\.exe|\.cmd)?\b"
 )
 RUNNER_LINES_HASH = {
-    "code-reviewer.md": "1d9b266c1e9b2603a20842c9a51ddd53117820bdeaf418369667af319762ee78",
-    "security-reviewer.md": "814f633be007db601c417984548d9dbfd341b53b66bddf70e2bee5508d110827",
-    "legal-reviewer.md": "cfb52b0eaf51d22aa092506a9bae3043e920f8a476a55b2f27039a4d3733fefc",
+    "code-reviewer.md": "406c92f3ea1cfad416153549f310ba2ad4e76863fee4889323aecc628aba843e",
+    "security-reviewer.md": "4edfaa29850cce7af3ce5bd79726405c82f7f25f4d0112676ae65cd575e13fbd",
+    "legal-reviewer.md": "fa39f37339f1f2c5957c7cbe66b016541922145c282c08392fdaf51ae06831d9",
 }
 BASH_ALLOWLIST_HASH = {
-    "code-reviewer.md": "351d2d585a88e45e75261c888796f9ebb66728e382f8d498df6b91b4a906b7c6",
-    "security-reviewer.md": "3c5302435f7794e34d6237303bb0b521be011309fa86b0aa23772b1ceeeb9261",
-    "legal-reviewer.md": "1a913e749eeb2c42db41e02668c5e0be03882abc42687d464f1a038d1221784a",
+    "code-reviewer.md": "a7c67594907f68cea4644e63a8f422c430b26effee4ba7a36bc4053d5af167dc",
+    "security-reviewer.md": "f9e4e6a1151d7dc4bc18f641d4a56cc3e42fe7eef990aad21f7c2eb344aa8858",
+    "legal-reviewer.md": "6bc5cb3879d80aab90f32c712ffde87113c663790c716cfc05dec62c781f5a4f",
 }
 
 
@@ -802,9 +799,9 @@ def test_bash_allowlists_are_pinned(name):
 
 # T1.7: each agent's description line, pinned on its own (it says which rules are enforced).
 DESCRIPTION_HASH = {
-    "code-reviewer.md": "159f0726a72daf63c40e5c59b706bfa3c930d9561f33ba6f49bef71de5f667ea",
-    "legal-reviewer.md": "4c4e5b3aa6ca8602165e1130e178a369f0f95d201b8e4409423546b6b08919fc",
-    "security-reviewer.md": "7a482df2ef9f5f42267d8fffd32333bc590059c5dbf4350007c65429494ccf3e",
+    "code-reviewer.md": "0d33fc54dd6c1e3ef566e78c2c7a2b4b7530033816a929206652205f4aa79ca2",
+    "legal-reviewer.md": "65d96136cfe62e1fe73892ac8e69cef2206040b772e608027d50bb68736aaa7c",
+    "security-reviewer.md": "60fd0655ef39044d6413673284fafb2770cd29851646e64fdc7c099a5549a754",
     "ui-designer.md": "5a9c352ceac7c0a0887d176f1f95d8a4c52079c23b1bf62c60ca5a86d1596a0f",
 }
 

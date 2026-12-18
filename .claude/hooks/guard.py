@@ -5,9 +5,12 @@ NotebookEdit, Grep, Glob, Bash, PowerShell and WebFetch call in this repository,
 session and for every agent. It reads the call as JSON on stdin and exits 2 to refuse it (the
 reason on stderr) or 0 to let it run. Standard library only. For the file tools the deny rules in
 `.claude/settings.json` and this hook are the block (it adds sibling checkouts, path forms and
-searches); for the shell this hook is only a tripwire, and for the legal reviewer it adds the URL
-allowlist. The call is judged in a child process: one that is not judged within `JUDGE_TIMEOUT`
-seconds is refused, so no input can hold the hook past Claude Code's own timeout.
+searches). The shell of `code-reviewer`, `legal-reviewer` and `security-reviewer` is a block by
+allowlist (T1.14): a command runs only when it matches an entry of `shell_allowlist.json`, beside
+this file; for the main session and every other agent the shell check is only a tripwire. The
+legal reviewer's WebFetch has its URL allowlist. The call is judged in a child process: one that
+is not judged within `JUDGE_TIMEOUT` seconds is refused, so no input can hold the hook past
+Claude Code's own timeout.
 """
 
 from __future__ import annotations
@@ -38,6 +41,10 @@ NOTEBOOK_TOOLS = {"NotebookEdit": "notebook_path"}
 SEARCH_TOOLS = {"Grep", "Glob"}
 SHELL_TOOLS = {"Bash", "PowerShell"}
 STORED_DATA = ("feedback", "eval_runs", "memory")
+# Where git, the GitHub CLI and SSH keep tokens and keys (T1.14, owner decision Q2), lower case.
+TOKEN_STORE_NAMES = frozenset({".git-credentials", ".netrc", "_netrc", ".ssh", "github cli"})
+TOKEN_STORE_LABEL = "a git, GitHub CLI or SSH credential store"
+GIT_CONFIG_LABEL = "git's own configuration, where a remote URL may hold a token"
 
 # The legal reviewer's allowlist (`.claude/agents/legal-reviewer.md`, "Network"), exact hosts.
 LEGAL_REVIEWER = "legal-reviewer"
@@ -59,50 +66,17 @@ LEGAL_HOSTS = frozenset(
 EUR_LEX_PATH = re.compile(r"/legal-content/(EN|DE)/TXT/")
 EUR_LEX_QUERY = re.compile(r"uri=CELEX:[0-9A-Z()]+")
 PYPI_PATH = re.compile(r"/pypi/[A-Za-z0-9._-]+/json")
-# Shell commands that reach the network other than through git and gh's PR commands: the legal
-# reviewer may not run them, so its allowlist cannot be bypassed through the shell.
+# git with its options, for the tripwire that still judges the main session's and the other
+# agents' shell commands.
 _GIT = (
     r"(?<![a-z0-9_.-])git(?:\.exe)?(?:\s+-c\s+\S+|\s+-(?!c(?:\s|$))[a-z]+"
     r"|\s+--(?:git-dir|work-tree|namespace|config-env|attr-source)\s+\S+"
     r"|\s+--(?!(?:git-dir|work-tree|namespace|config-env|attr-source)(?:\s|$))\S+)*\s+"
 )
-_NET_WORDS = (
-    r"curl|wget|iwr|irm|invoke-webrequest|invoke-restmethod|start-bitstransfer|certutil|bitsadmin"
-    r"|nc|ncat|netcat|telnet|ssh|scp|sftp|ftp|rsync|socat|nslookup|dig"
-)
-_INTERPRETERS = r"python3?|py|deno|perl|ruby|php|powershell|pwsh|cmd|bash|sh|zsh|dash|ksh"
-LEGAL_SHELL_NETWORK = re.compile(
-    r"(?<![a-z0-9_.-])(?:" + _NET_WORDS + r")(?:\.exe)?(?![a-z0-9_.-])"
-    r"|(?<![a-z0-9_.-])(?:" + _INTERPRETERS + r")(?:\.exe)?(?:\s+-\S+)*?"
-    r"\s+(?:-[a-z]*[ce]|--eval\b|/c\b|-command\b|-encodedcommand\b)"
-    r"|(?<![a-z0-9_.-])node(?:\.exe)?(?:\s+-\S+)*?\s+(?:-[a-z]*[cep]|--eval\b|--print\b)"
-    r"|(?<![a-z0-9_.-])(?:gh|git)_[a-z0-9_]+|(?<![a-z0-9_.-])(?:https?|all|no)_proxy\b"
-    r"|(?<![a-z0-9_./-])(?:home|xdg_config_home|userprofile)(?![a-z0-9_./-])"
-    r"|" + _GIT + r"(?:push|pull|remote|clone|ls-remote|submodule|config|archive\s+--remote)\b"
-    r"|" + _GIT + r"fetch\b(?!(?:\s+-q|\s+--quiet)*\s+origin\s+pull/\d+/head(?:\s+-q|\s+--quiet)*"
-    r"(?:(?:\s+\d>|\s*>)&?\s*[a-z0-9/_.-]+){0,3}\s*(?:$|[;&|)\n]))"
-    r"|(?<![a-z0-9_.-])git(?:\.exe)?\s+-[^;&|\n]*?\sfetch\b"
-    r"|-m\s+(?:http\.server|pip|webbrowser|ensurepip|urllib|smtplib|ftplib)\b"
-    r"|(?<![a-z0-9_.-])(?:eval|source|trap|xdg-open|explorer|start-process|send-email)(?![a-z0-9_.-])"
-    r"|/dev/(?:stdin|tcp|udp)\b"
-)
-# "git -C <folder>" is allowed; "git -c <setting>" can point git at another host.
-GIT_SETTING = re.compile(
-    r"(?<![A-Za-z0-9_.-])(?i:git(?:\.exe)?)(?:\s+-C\s+\S+|\s+-(?![Cc](?:\s|$))\S+)*?"
-    r"\s+(?:-c(?:\s|$)|--config-env\b)"
-)
 # Limits on a search pattern and a shell command, so translating and matching stays fast.
 PATTERN_LIMITS = {"length": 200, "*": 8, "**": 3, "{": 4, ",": 8, "/": 12}
 SHELL_LIMIT = 16000
-LEGAL_SHELL_LIMIT = 2000
 DATA_HEAD_LIMIT = 4000
-# The only gh commands the legal reviewer runs (its rules): reading and commenting on a PR or issue.
-LEGAL_GH = re.compile(r"gh\s+(?:pr|issue)\s+(?:view|diff|checks|list|comment)\b")
-LEGAL_GH_OFF_REPO = re.compile(r"\s(?:-r\S*|--repo\b)|https?://")
-# An interpreter reading its script from stdin ("python -" or a heredoc).
-STDIN_SCRIPT = re.compile(
-    r"(?<![a-z0-9_.-])(?:" + _INTERPRETERS + r"|node)(?:\.exe)?(?:\s+-\S+)*?\s+(?:-(?:\s|$)|<<)"
-)
 
 # Names of never-open paths inside a shell command, a Grep glob or a Glob pattern.
 _EDGE = r"(?<![a-z0-9_.-])"
@@ -116,8 +90,17 @@ NAMED_PATHS = [
     (re.compile(_EDGE + r"data/(feedback|eval_runs|memory)(?![a-z0-9_-])"), "stored data"),
     (re.compile(_EDGE + r"chroma/"), "chroma/"),
     (re.compile(r"/chroma(?![a-z0-9_.-])"), "chroma/"),
+    (re.compile(_EDGE + r"\.git-credentials"), TOKEN_STORE_LABEL),
+    (re.compile(_EDGE + r"[._]netrc(?![a-z0-9_.-])"), TOKEN_STORE_LABEL),
+    (re.compile(_EDGE + r"\.ssh(?![a-z0-9_.-])"), TOKEN_STORE_LABEL),
+    (re.compile(r"\.config/(?:gh(?![a-z0-9_.-])|git/credentials)"), TOKEN_STORE_LABEL),
+    (re.compile(_EDGE + r"github cli(?![a-z0-9_.-])"), TOKEN_STORE_LABEL),
+    (re.compile(_EDGE + r"\.git/config(?![a-z0-9_.-])"), GIT_CONFIG_LABEL),
 ]
-GLOB_EXTRA = [(re.compile(_EDGE + r"chroma(?![a-z0-9_-])"), "chroma/")]
+GLOB_EXTRA = [
+    (re.compile(_EDGE + r"chroma(?![a-z0-9_-])"), "chroma/"),
+    (re.compile(_EDGE + r"\.git/"), GIT_CONFIG_LABEL),
+]
 PARENT = re.compile(r"(^|/)\.\.(/|$)")
 DRIVE_RELATIVE = re.compile(r"\s*[A-Za-z]:(?![/\\])")
 SHORT_NAME = re.compile(r"~\d")
@@ -321,6 +304,14 @@ def never_open(parts: list[str], home_parts: list[str]) -> str | None:
             return "chroma/"
         if part == "data" and following in STORED_DATA:
             return f"data/{following}/"
+        if part in TOKEN_STORE_NAMES:
+            return TOKEN_STORE_LABEL
+        if part == ".config" and (
+            following == "gh" or (following == "git" and parts[i + 2 : i + 3] == ["credentials"])
+        ):
+            return TOKEN_STORE_LABEL
+        if part == ".git" and following == "config":
+            return GIT_CONFIG_LABEL
     home_streamlit = [*home_parts, ".streamlit"]
     if parts[: len(home_streamlit)] == home_streamlit:
         return "~/.streamlit/"
@@ -388,6 +379,8 @@ def check_search(tool_input: dict, tool: str, cwd: str, home: str, project: str)
         return f"never-open path ({hit})"
     if ".streamlit" in parts and parts[-2:] != [".streamlit", "config.toml"]:
         return "never-open path (the .streamlit folder)"
+    if ".git" in parts:
+        return f"never-open path ({GIT_CONFIG_LABEL})"
     project_parts = canonical(project, cwd, home)
     if parts[: len(project_parts)] != project_parts:
         return "a search outside the project folder"
@@ -427,6 +420,12 @@ PROBES = (
     ".env",
     ".env.local",
     ".env.x",
+    ".git/config",
+    ".ssh/x",
+    ".netrc",
+    "_netrc",
+    ".git-credentials",
+    ".config/gh/hosts.yml",
     "data/feedback/feedback.jsonl",
     "data/memory/preferences.json",
     "chroma/chroma.sqlite3",
@@ -583,70 +582,6 @@ def _all_in(patterns: tuple[re.Pattern[str], ...], text: str) -> bool:
     return all(pattern.search(text) for pattern in patterns)
 
 
-def licence_listing(project: str) -> str | None:
-    """Return the legal reviewer's licence-listing command as its agent file writes it."""
-    try:
-        text = Path(project, ".claude", "agents", "legal-reviewer.md").read_text(encoding="utf-8")
-        start = text.index(".venv/Scripts/python.exe -I -B - <<'PY'")
-        return text[start : text.index("\nPY\n", start) + 3]
-    except _PATH_ERRORS:
-        return None
-
-
-def _blank_argument(match: re.Match[str]) -> str:
-    """Turn a quoted argument with a blank or operator into one word; unquote anything else."""
-    quoted = match.group(0)
-    inner = quoted[1:-1]
-    if quoted.startswith('"') and re.search(r"[`$]", inner):
-        return inner  # bash runs `$(...)`, backticks and variables inside double quotes
-    return "_" if re.search(r"[\s|;&<>()`$]", inner) else inner
-
-
-def check_legal_shell(command: str, project: str) -> str | None:
-    """Refuse a legal-reviewer shell command that could reach the network."""
-    refused = "a network command the legal reviewer may not run"
-    raw = _clean(shell_to_check(command))
-    if len(raw) > LEGAL_SHELL_LIMIT:
-        return "a command too long for the guard to judge"
-    if "\n" in raw.strip() and _clean(command).strip() != licence_listing(project):
-        return refused  # only its licence listing may span lines
-    if re.search(r"\\['\"]", raw):
-        return refused  # an escaped quote changes which quotes pair up
-    if re.search(r"[$`]|\{[^}]*(?:,|\.\.)", raw):
-        return refused  # a variable, $'...', a command substitution, {a,b} or {a..b} spell any name
-    for spelling in (raw.replace("\\", "/"), raw.replace("\\", "")):
-        unquoted = re.sub(
-            r"[\"']", "", re.sub(r"'[^'\n]*'|\"[^\"\n]*\"", _blank_argument, spelling)
-        )
-        if GIT_SETTING.search(unquoted):
-            return refused
-    judged = raw.lower()
-    for variant in (judged.replace("\\", "/"), judged.replace("\\", "")):
-        refused_here = _legal_network(variant, command, project)
-        if refused_here:
-            return refused_here
-    return None
-
-
-def _legal_network(judged: str, command: str, project: str) -> str | None:
-    """Refuse one spelling of a legal-reviewer command that could reach the network."""
-    refused = "a network command the legal reviewer may not run"
-    # A quoted string with a blank or shell operator inside is an argument, not a command.
-    bare = re.sub(r"'[^'\n]*'|\"[^\"\n]*\"", _blank_argument, judged)
-    bare = re.sub(r"[\"']", "", bare)
-    if LEGAL_SHELL_NETWORK.search(bare):
-        return refused
-    listing = _clean(command).strip() == licence_listing(project)
-    if ">" in re.sub(r"\d?>\s*/dev/null(?![^\s;&|)])|\d>&\d", "", bare) and not listing:
-        return refused  # it writes no files: a planted config file could redirect git
-    for match in re.finditer(r"(?<![a-z0-9_.-])gh(?:\.exe)?\b[^;&|\n]*", bare):
-        if not LEGAL_GH.match(match.group(0)) or LEGAL_GH_OFF_REPO.search(match.group(0)):
-            return refused
-    if STDIN_SCRIPT.search(bare) and not listing:
-        return refused
-    return None
-
-
 def check_legal_fetch(url: str) -> str | None:
     """Refuse a legal-reviewer WebFetch that is not a plain https page on its allowlist."""
     if not url or any(c.isspace() or ord(c) < 32 for c in url):
@@ -670,6 +605,340 @@ def check_legal_fetch(url: str) -> str | None:
     return None
 
 
+# ---- the reviewers' shell: a positive command allowlist (T1.14) ---------------------------------
+# The three reviewers run a command only when its words match an entry of `shell_allowlist.json`
+# (kept beside this file, so the Edit deny rules protect it). The lexer and the matcher below are
+# plain loops over the characters and the words: no regex runs over the command itself.
+
+REVIEWERS = ("code-reviewer", "legal-reviewer", "security-reviewer")
+ALLOWLIST_FILE = "shell_allowlist.json"
+REVIEWER_COMMAND_LIMIT = 2000
+POST_BODY_LIMIT = 8000
+POST_HEADER_LIMIT = 200
+PATTERN_WORD_LIMIT = 200
+PLAIN_CHARACTERS = frozenset(
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._/:@=,+%^-"
+)
+TOKEN_CHARACTERS = frozenset("abcdefghijklmnopqrstuvwxyz0123456789_-")
+# A key prefix counts only when this many token characters follow it (owner decision Q6).
+KEY_PREFIXES = ("sk-or-", "ghp_", "gho_", "ghs_", "ghu_", "ghr_", "github_pat_")
+KEY_TAIL = 20
+COMMIT_NAMES = frozenset({"HEAD", "FETCH_HEAD", "main", "origin/main"})
+COMMIT_HEX = re.compile(r"[0-9a-f]{7,40}")
+DIGITS = re.compile(r"[0-9]{1,9}")
+SAFE_PATH = re.compile(r"[A-Za-z0-9._/-]+")
+PULL_REF = re.compile(r"pull/[0-9]{1,9}/head")
+TEST_PATH = re.compile(r"(?:tests|api/tests)(?:/[A-Za-z0-9._-]+)*")
+FIELD_LIST = re.compile(r"[A-Za-z]+(?:,[A-Za-z]+)*")
+POST_HEADER = re.compile(r"gh pr comment ([0-9]{1,9}) --body-file - <<'([A-Z]+)_EOF_([0-9a-f]{8})'")
+DATE_FORMATS = frozenset({"iso", "iso-strict", "short", "relative", "local"})
+GREP_FILTER_FLAGS = frozenset({"-n", "-i", "-E", "-F", "-c", "-v", "-w"})
+REDIRECT_TAILS = (" 2>&1", " 2>/dev/null")
+Word = tuple[str, str]  # the joined text of a word, and one "q" (quoted) or "p" (plain) per letter
+
+
+def _allowlist() -> dict:
+    """Read the allowlist data file that lies beside this hook."""
+    path = Path(__file__).resolve().with_name(ALLOWLIST_FILE)
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _lex(command: str) -> list[Word | None] | None:
+    """Split one line into words and pipes (None), or None for anything it cannot read."""
+    tokens: list[Word | None] = []
+    text: list[str] = []
+    mask: list[str] = []
+    open_word = False
+    index, size = 0, len(command)
+    while index < size:
+        char = command[index]
+        if char == "'":
+            end = command.find("'", index + 1)
+            if end < 0:
+                return None
+            inner = command[index + 1 : end]
+            if any(ord(c) < 32 or c == "\x7f" or (c.isspace() and c != " ") for c in inner):
+                return None
+            text.append(inner)
+            mask.append("q" * len(inner) or "q")  # an empty '' still marks the word as quoted
+            open_word = True
+            index = end + 1
+            continue
+        if char in PLAIN_CHARACTERS:
+            text.append(char)
+            mask.append("p")
+            open_word = True
+        elif char in " \t" or char == "|":
+            if open_word:
+                tokens.append(("".join(text), "".join(mask)))
+                text, mask, open_word = [], [], False
+            if char == "|":
+                tokens.append(None)
+        else:
+            return None
+        index += 1
+    if open_word:
+        tokens.append(("".join(text), "".join(mask)))
+    return tokens
+
+
+def _plain(word: Word) -> bool:
+    """Tell whether no part of a word was quoted."""
+    return "q" not in word[1]
+
+
+def _in_project(cwd: str, home: str, project: str) -> bool:
+    """Tell whether the call's working folder is the project folder."""
+    return canonical(cwd, cwd, home) == canonical(project, cwd, home)
+
+
+def _path_ok(text: str, ctx: dict, any_path: bool = False) -> bool:
+    """Tell whether text is a relative path of safe letters that is not a never-open path."""
+    if not text or text.startswith(("-", "/")) or not SAFE_PATH.fullmatch(text):
+        return False
+    if any(part == ".." for part in text.split("/")):
+        return False
+    if any_path:
+        return True
+    return check_file(text, ctx["cwd"], ctx["home"]) is None
+
+
+def _commit_ok(text: str) -> bool:
+    """Tell whether text is 7 to 40 hex characters, HEAD, FETCH_HEAD, main or origin/main."""
+    return text in COMMIT_NAMES or COMMIT_HEX.fullmatch(text) is not None
+
+
+def _revspec_ok(text: str) -> bool:
+    """Tell whether text is a commit or two commits joined by `..` or `...`."""
+    for separator in ("...", ".."):
+        if separator in text:
+            left, _, right = text.partition(separator)
+            return _commit_ok(left) and _commit_ok(right)
+    return _commit_ok(text)
+
+
+def _operand_ok(kind: str, word: Word, ctx: dict) -> bool:
+    """Judge one operand of a command against the safe pattern its entry names."""
+    text = word[0]
+    if kind == "digits":
+        return DIGITS.fullmatch(text) is not None
+    if kind == "commit":
+        return _commit_ok(text)
+    if kind == "revspec":
+        return _revspec_ok(text)
+    if kind == "showspec":
+        commit, colon, path = text.partition(":")
+        return _commit_ok(commit) and (not colon or _path_ok(path, ctx))
+    if kind == "path":
+        return _path_ok(text, ctx)
+    if kind == "path_any":
+        return _path_ok(text, ctx, any_path=True)
+    if kind == "pullref":
+        return PULL_REF.fullmatch(text) is not None
+    if kind == "testpath":
+        parts = text.split("/")
+        return TEST_PATH.fullmatch(text) is not None and ".." not in parts and "." not in parts
+    if kind == "pattern":
+        return 0 < len(text) <= PATTERN_WORD_LIMIT and not text.startswith("-")
+    return False
+
+
+def _value_ok(kind: str, word: Word, ctx: dict) -> bool:
+    """Judge the value of an option against the pattern its entry names."""
+    text, mask = word
+    if kind == "digits":
+        return DIGITS.fullmatch(text) is not None
+    if kind == "quoted":
+        return bool(text) and set(mask) == {"q"}
+    if kind == "date":
+        return text in DATE_FORMATS and _plain(word)
+    if kind == "pattern":
+        return _operand_ok("pattern", word, ctx)
+    if kind == "branch":
+        return SAFE_PATH.fullmatch(text) is not None and not text.startswith("-")
+    if kind == "fields":
+        return FIELD_LIST.fullmatch(text) is not None and _plain(word)
+    if kind == "jq":
+        return bool(text) and set(mask) == {"q"} and text == ctx["jq"]
+    return False
+
+
+def _option_words(rest: list[Word], index: int, options: dict, ctx: dict) -> int:
+    """Return how many words the option at rest[index] uses, or 0 if the entry lacks it."""
+    text, _ = rest[index]
+    word = rest[index]
+    if text in options and _plain(word):
+        if text.endswith("="):
+            return 0  # a bare `--name=` would take the next word as its value
+        kind = options[text]
+        if kind is None:
+            return 1
+        if index + 1 < len(rest) and _value_ok(kind, rest[index + 1], ctx):
+            return 2
+        return 0
+    for name, kind in options.items():
+        if name.endswith("=") and text.startswith(name) and _plain((name, word[1][: len(name)])):
+            value = (text[len(name) :], word[1][len(name) :])
+            return 1 if kind and _value_ok(kind, value, ctx) else 0
+    return 0
+
+
+def _match_entry(words: list[Word], entry: dict, ctx: dict) -> bool:
+    """Tell whether the words are one command of the entry: its fixed words, options, operands."""
+    fixed = entry["words"]
+    if len(words) < len(fixed):
+        return False
+    for position, expected in enumerate(fixed):
+        if words[position][0] != expected or not _plain(words[position]):
+            return False
+    if entry["project_cwd"] and not ctx["in_project"]:
+        return False
+    rest = words[len(fixed) :]
+    positional: list[Word] = []
+    after_separator: list[Word] = []
+    separated = False
+    index = 0
+    while index < len(rest):
+        word = rest[index]
+        if separated:
+            after_separator.append(word)
+        elif word[0] == "--" and _plain(word):
+            separated = True
+        elif word[0].startswith("-"):
+            used = _option_words(rest, index, entry["options"], ctx)
+            if not used:
+                return False
+            index += used
+            continue
+        else:
+            positional.append(word)
+        index += 1
+    cursor = 0
+    for kind, low, high in entry["args"]:
+        count = 0
+        while count < high and cursor < len(positional):
+            if not _operand_ok(kind, positional[cursor], ctx):
+                break
+            cursor += 1
+            count += 1
+        if count < low:
+            return False
+    if cursor != len(positional):
+        return False
+    if after_separator:
+        kind = entry["after_dd"]
+        if not kind or len(after_separator) > 16:
+            return False
+        if not all(_operand_ok(kind, word, ctx) for word in after_separator):
+            return False
+    return True
+
+
+def _filter_ok(words: list[Word]) -> bool:
+    """Tell whether the words after a pipe are one read-only filter with no file operand."""
+    if not words or not _plain(words[0]):
+        return False
+    name = words[0][0]
+    if name in ("head", "tail"):
+        return (
+            len(words) == 3
+            and words[1] == ("-n", "pp")
+            and DIGITS.fullmatch(words[2][0]) is not None
+        )
+    if name == "wc":
+        return words == [("wc", "pp"), ("-l", "pp")]
+    if name == "grep":
+        index = 1
+        while index < len(words) and words[index][0] in GREP_FILTER_FLAGS and _plain(words[index]):
+            index += 1
+        if len(words) != index + 1:
+            return False
+        text, mask = words[index]
+        return (
+            0 < len(text) <= PATTERN_WORD_LIMIT and set(mask) == {"q"} and not text.startswith("-")
+        )
+    return False
+
+
+def holds_key(body: str) -> bool:
+    """Tell whether a text holds a known key prefix followed by at least 20 token characters."""
+    low = body.lower()
+    for prefix in KEY_PREFIXES:
+        start = low.find(prefix)
+        while start >= 0:
+            tail = low[start + len(prefix) : start + len(prefix) + KEY_TAIL]
+            if len(tail) == KEY_TAIL and all(char in TOKEN_CHARACTERS for char in tail):
+                return True
+            start = low.find(prefix, start + 1)
+    return False
+
+
+def _check_multiline(command: str, agent: str, ctx: dict, data: dict, refused: str) -> str | None:
+    """Judge the only two multi-line forms: the exact posting heredoc and the pinned listing."""
+    if agent == LEGAL_REVIEWER and command.strip() == data["listing"].strip():
+        return None if ctx["in_project"] else refused
+    if any(c != "\n" and (ord(c) < 32 or c == "\x7f") and c != "\t" for c in command):
+        return refused  # a control character could hide the closing line from this check
+    lines = command.split("\n")
+    if len(lines[0]) > POST_HEADER_LIMIT:
+        return refused
+    header = POST_HEADER.fullmatch(lines[0])
+    if not header or header.group(2) != data["heredoc_prefix"][agent]:
+        return refused
+    delimiter = f"{header.group(2)}_EOF_{header.group(3)}"
+    for index in range(1, len(lines)):
+        if lines[index] == delimiter:
+            if any(lines[index + 1 :]):
+                return refused  # nothing may follow the closing line
+            body = "\n".join(lines[1:index])
+            if len(body) > POST_BODY_LIMIT:
+                return "a posted comment over 8,000 characters (post it in parts)"
+            if holds_key(body):
+                return (
+                    "a posted comment that holds a key prefix with token characters after it "
+                    "(T1.14); write the prefix without the characters that follow it"
+                )
+            return None
+    return refused  # no closing line
+
+
+def check_reviewer_shell(command: str, agent: str, cwd: str, home: str, project: str) -> str | None:
+    """Let a reviewer's command run only when it matches an entry of that agent's allowlist."""
+    refused = f"a command that is not on the {agent}'s command allowlist (T1.14)"
+    data = _allowlist()
+    ctx = {
+        "cwd": cwd,
+        "home": home,
+        "in_project": _in_project(cwd, home, project),
+        "jq": data["jq"].get(agent, ""),
+    }
+    if "\n" in command:
+        return _check_multiline(command, agent, ctx, data, refused)
+    if len(command) > REVIEWER_COMMAND_LIMIT:
+        return "a command too long for the guard to judge"
+    for tail in REDIRECT_TAILS:
+        if command.endswith(tail):
+            command = command[: -len(tail)]
+            break
+    tokens = _lex(command)
+    if not tokens:
+        return refused
+    pipes = [index for index, token in enumerate(tokens) if token is None]
+    if len(pipes) > 1:
+        return refused
+    split = pipes[0] if pipes else len(tokens)
+    left = [token for token in tokens[:split] if token is not None]
+    right = [token for token in tokens[split + 1 :] if token is not None]
+    if not left or (pipes and not right):
+        return refused
+    entries = [entry for entry in data["commands"] if agent in entry["agents"]]
+    if not any(_match_entry(left, entry, ctx) for entry in entries):
+        return refused
+    if pipes and not _filter_ok(right):
+        return refused
+    return None
+
+
 def check(event: dict, project: str, home: str) -> str | None:
     """Return why a PreToolUse call is refused, or None to let it run."""
     tool = event.get("tool_name") or ""
@@ -684,12 +953,13 @@ def check(event: dict, project: str, home: str) -> str | None:
         return check_search(tool_input, tool, cwd, home, project)
     if tool in SHELL_TOOLS:
         command = str(tool_input.get("command") or "")
+        agent = event.get("agent_type")
+        if agent in REVIEWERS:  # T1.14: a reviewer's shell is a positive list, not a tripwire
+            if tool != "Bash":
+                return f"PowerShell, which is not on the {agent}'s command allowlist (T1.14)"
+            return check_reviewer_shell(command, agent, cwd, home, project)
         if len(shell_to_check(command)) > SHELL_LIMIT:
             return "a command too long for the guard to judge"
-        if event.get("agent_type") == LEGAL_REVIEWER:
-            refused = check_legal_shell(command, project)
-            if refused:
-                return refused
         return check_shell(command)
     if tool == "WebFetch" and event.get("agent_type") == LEGAL_REVIEWER:
         return check_legal_fetch(str(tool_input.get("url") or ""))
