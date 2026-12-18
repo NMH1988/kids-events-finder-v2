@@ -217,6 +217,45 @@ The users are parents, but the app handles data about children, who are speciall
   invite codes and rate limits protect the deployed app. Every length limit on the parent's text
   (question, reject reason, edited values, folded length) is enforced on the server, not only by
   the text box, so the privacy check stays fast.
+  In development (T1.7), Claude Code's file tools (Read, Edit, Write, MultiEdit, NotebookEdit, Grep,
+  Glob) cannot open the key files or stored user data (`.streamlit/secrets.toml`, `.env` and
+  `.env.*` but `.env.example`, `~/.streamlit/`, `data/feedback/`, `data/eval_runs/`, `data/memory/`,
+  `chroma/`) in a session started in a checkout that carries `.claude/settings.json` and
+  `.claude/hooks/guard.py` (branches from T1.7 on; older branches and their worktrees have no
+  block): deny rules match these paths at any absolute path, and the guard hook resolves each path
+  (sibling checkouts, rooted, short, device and network forms), keeps searches inside the project
+  folder and refuses a search pattern that matches one of these paths, their known file names or
+  common data file types. A pattern by a file type the hook does not list, or a Grep glob the tool
+  splits in a way the hook does not, can still reach stored data; there only the deny rules, which
+  Claude Code applies to searches on a best-effort basis, and git-ignore stand in the way. Shell
+  commands are not covered by the deny rules: the hook refuses those that name these paths, print
+  the environment or a token, check out a PR or set git to run a program, but a wildcard, a
+  variable, a commit id or a script can avoid the names, so the shell check is a tripwire, not a
+  block. The legal reviewer's web allowlist binds its WebFetch and, as a tripwire, its shell (only
+  `gh` on this repository's PRs and issues and `git fetch origin pull/<n>/head`, no other network
+  commands, no proxy, `$`, backtick or `{a,b}`/`{a..b}` brace, no `>` redirection (except to
+  `/dev/null` and `N>&M`), no interpreter reading `-` or a heredoc and no command over 2,000
+  characters or one line; its licence listing is excepted from the one-line, stdin and redirection
+  rules, the text of a data heredoc from all of them), and relies on Claude Code naming the agent in
+  each call. The file tools cannot edit `.claude/settings*.json`, `.claude/hooks/`, a `.git` file or
+  anything inside a `.git/` folder or a file named like a `python` interpreter, so they cannot
+  switch the block off; in the shell, a command that names the settings, the hook, `.git/hooks` or
+  `.git/config` and could write them is refused, as a tripwire only. The owner changes them by hand.
+  A shell command over 16,000 characters (the text of a data heredoc not counted) and a search
+  pattern beyond the hook's limits are refused, and the hook judges each call in a child process
+  that it stops after 5 s, refusing the call, so no input holds the hook past Claude Code's timeout.
+  Not covered: a hard link to a key file; a file the legal reviewer writes without a redirection
+  (e.g. `tee`, `cp`, a git output option), such as a planted git configuration; quoted text the
+  legal reviewer runs as a script (piped to an interpreter, `env -S`, `git difftool -x`, `git grep
+  -O`); the user's own git configuration and git settings that run a program but are not on the
+  hook's list; token stores outside the list above (git and GitHub CLI credentials, `~/.ssh/`); a
+  `python` placed on the `PATH` (the hook runs with the first one, as `python -I -S`); blank and
+  control characters that PowerShell reads differently from the hook; search patterns with a
+  backslash, a `..` inside braces, a drive-relative form, or a literal folder after a wildcard that
+  leads to a copy of a key file deeper in the tree; the legal reviewer's licence listing, which the
+  hook compares with its agent file, a file the tools can edit. The settings also make Claude Code
+  refuse the call when the hook fails or runs past its 10 s timeout (tried live with stand-in
+  hooks on 2026-12-15).
 - **2.10 No tracing, quiet logs.** No LangSmith or other third-party tracing, observability or
   error-reporting service (they would receive messages, age groups and trip settings): the tracing
   switches in `config.TRACING_ENV_OFF` are forced off in `src/llm.py`. Libraries that log request
@@ -569,6 +608,14 @@ Capstone demo with synthetic data.
       Datenschutzerklärung, linked from every screen and inside the PWA.
 - [ ] Hosting DPA (e.g. Hetzner AVV) and servers pinned to Germany.
 - [ ] Terms of use: 18+, no guarantee, check official websites.
+- [ ] Development tools (owner decision 2026-12-15, T1.7): a development AI tool (Claude Code,
+      run by Anthropic) receives whatever it reads, so real feedback, memory or other personal data
+      stays off the development machines, or the tool is added to the processor register with a DPA
+      first; the tool also sends what commands print and what is pasted into it, to a provider
+      in the US, so the transfer needs its own basis (Art. 44 ff.: the EU-US Data Privacy
+      Framework or SCCs), and a DPA may come only with a commercial plan; decide with the
+      Datenschutzberater. The T1.7 block keeps Claude Code's file tools away
+      from the stored data, but its shell check is only a tripwire (2.9).
 - [ ] Lawyer / Datenschutzberater: DPIA needed for activity variety (and § 38 BDSG)? Impressum
       without the home address? Consent withdrawal for shared feedback? Web Push services as
       processors? UK GDPR if UK parents are targeted?
