@@ -136,6 +136,30 @@ def unique_message(message: AIMessage, messages: list[AnyMessage]) -> AIMessage:
     return message.model_copy(update={"id": fresh})
 
 
+def cap_tool_calls(message: AIMessage) -> AIMessage:
+    """Keep at most `config.MAX_TOOL_CALLS_PER_MESSAGE` of the model's tool calls (T3.3)."""
+    # One counted step (T3.3) must not hide an unbounded number of tool runs, helper calls and
+    # embeddings (security review T3.3, round 1). The model sees only the kept calls in its
+    # history and can ask for the rest in its next round, within AGENT_RECURSION_LIMIT.
+    limit = config.MAX_TOOL_CALLS_PER_MESSAGE
+    if len(message.tool_calls) <= limit:
+        return message
+    # Only the event name is logged, never a call or its arguments (LEGAL_COMPLIANCE 2.10).
+    logger.warning("tool_calls_capped")
+    kept = message.tool_calls[:limit]
+    update: dict[str, Any] = {"tool_calls": kept}
+    if "tool_calls" in message.additional_kwargs:
+        # The provider's own copy of the calls must not bring the dropped ones back: it keeps the
+        # same positions when it matches, and is dropped otherwise (repeated ids, security
+        # review T3.3 round 2); the kept `tool_calls` are what is sent back to the model.
+        raw = message.additional_kwargs["tool_calls"]
+        extra = {k: v for k, v in message.additional_kwargs.items() if k != "tool_calls"}
+        if isinstance(raw, list) and len(raw) == len(message.tool_calls):
+            extra["tool_calls"] = raw[:limit]
+        update["additional_kwargs"] = extra
+    return message.model_copy(update=update)
+
+
 def needs_approval(message: AIMessage) -> list[dict]:
     """Return the tool calls in a message that need the parent's approval."""
     return [tc for tc in message.tool_calls if tc["name"] in config.TOOLS_REQUIRING_APPROVAL]
@@ -197,6 +221,7 @@ def build_graph(
             logger.warning("unexpected_message_role")
             response = AIMessage(content=response.content)
         response = clean_ai_message(response)
+        response = cap_tool_calls(response)
         # After the cleaning, which can make two ids equal (T5.18).
         response = unique_message(response, state["messages"])
         return {"messages": [response]}

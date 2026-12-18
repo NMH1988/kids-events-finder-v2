@@ -4,11 +4,12 @@
 .env.*
 !.env.example
 
-# Local data: the vector index, feedback, evaluation runs and long-term memory
+# Local data: the vector index, feedback, evaluation runs, long-term memory and invite codes
 chroma/
 data/feedback/
 data/eval_runs/
 data/memory/
+data/invites/
 
 # Python
 .venv/
