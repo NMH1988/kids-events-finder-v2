@@ -148,17 +148,38 @@ def create_code(path: Path | None = None, now: datetime | None = None) -> str:
     return code
 
 
-def is_valid(code_hash: str, path: Path | None = None) -> bool:
-    """Return True when this hash belongs to an active code; an unreadable file means no."""
+def code_status(code_hash: str, path: Path | None = None) -> str:
+    """Return "active", "unknown" or "busy" (the store could not be read) for a hash."""
     if not isinstance(code_hash, str) or not _HASH.fullmatch(code_hash):
-        return False
+        return "unknown"
     path = _path(path)
     try:
         with _locked(path):
-            return code_hash in _read(path)
+            return "active" if code_hash in _read(path) else "unknown"
     except (BrokenStore, OSError) as exc:
         logger.warning("invite_store_unreadable", extra={"type": type(exc).__name__})
-        return False
+        return "busy"
+
+
+def is_valid(code_hash: str, path: Path | None = None) -> bool:
+    """Return True when this hash belongs to an active code; an unreadable file means no."""
+    return code_status(code_hash, path) == "active"
+
+
+def accepted_code_hash(typed: str | None, path: Path | None = None) -> str | None:
+    """Return the hash of a typed code if it is active; the length is checked before hashing.
+
+    Raises AccessDenied("busy") when the store cannot be read, so the parent is not told that a
+    good code is wrong. Kept here, not in the view, so the v2 API applies the same rule (2.9).
+    """
+    typed = typed or ""
+    if not typed.strip() or len(typed) > config.INVITE_CODE_MAX_CHARS:
+        return None
+    code_hash = hash_code(typed)
+    status = code_status(code_hash, path)
+    if status == "busy":
+        raise AccessDenied("busy")
+    return code_hash if status == "active" else None
 
 
 def list_codes(path: Path | None = None, now: datetime | None = None) -> list[dict]:

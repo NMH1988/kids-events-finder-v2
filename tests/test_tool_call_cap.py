@@ -10,7 +10,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 
 from src import config
 from src.agent.graph import build_graph, cap_tool_calls
-from src.agent.runner import resume_turn, start_turn
+from src.agent.runner import TurnStopped, resume_turn, start_turn
 from tests.fakes import ScriptedChatModel
 
 CONTEXT = {"country": "DE", "city": "Berlin", "children": ["3-5"]}
@@ -114,9 +114,9 @@ def test_one_step_makes_a_bounded_number_of_model_calls_and_tool_runs(tools, run
     message = _many_calls("search_knowledge_base", {"query": "zoo"})
     model = ScriptedChatModel(responses=[message.model_copy() for _ in range(40)])
     graph = build_graph(model, tools, InMemorySaver())
-    try:
+    # The step limit ends the turn with the runner's own stop (T5.4), never another error, and
+    # the bound is reached, so the test fails if the turn broke before the first model call.
+    with pytest.raises(TurnStopped):
         start_turn(graph, "cap-3", "zoo?", **CONTEXT)
-    except Exception:  # noqa: BLE001 - the recursion limit ends the turn; only the counts matter
-        pass
-    assert len(model.received) <= 8
-    assert len(runs) <= 8 * config.MAX_TOOL_CALLS_PER_MESSAGE
+    assert len(model.received) == 8
+    assert len(runs) == 8 * config.MAX_TOOL_CALLS_PER_MESSAGE

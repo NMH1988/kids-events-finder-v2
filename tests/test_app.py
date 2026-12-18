@@ -1848,18 +1848,6 @@ def test_a_question_refused_at_the_limit_is_not_kept(monkeypatch):
     assert any(w.value == LIMIT_MESSAGES["session"] for w in at.warning)
 
 
-def test_a_code_with_too_much_text_is_refused_on_the_server():
-    """The length limit is checked on the server before hashing (2.9), even around a real code."""
-    from src import access, config
-    from views.chat import accepted_code_hash
-
-    code = access.create_code()
-    assert accepted_code_hash(f" {code} ") == access.hash_code(code)
-    assert accepted_code_hash(code + " " * config.INVITE_CODE_MAX_CHARS) is None
-    assert accepted_code_hash("   ") is None
-    assert accepted_code_hash(None) is None
-
-
 def test_streamlit_cuts_the_typed_code_to_max_chars():
     """Streamlit itself cuts the widget's value on the server: a padded real code stays the code."""
     from src import access, config
@@ -1982,3 +1970,20 @@ def test_a_kept_stop_message_is_shown_once_after_the_redraw(level):
     assert [e.value for e in getattr(at, level)].count(text) == 1
     at.run()
     assert text not in [e.value for e in getattr(at, level)]
+
+
+def test_an_unreadable_store_says_busy_not_wrong():
+    """Code review T3.3: a store that cannot be read shows "busy", never "not valid"."""
+    from src import access, config
+    from views.chat import INVITE_WRONG, LIMIT_MESSAGES
+
+    access.create_code()
+    config.INVITE_CODES_FILE.write_text("{not json", encoding="utf-8")
+    at = AppTest.from_function(_gate_page, default_timeout=30).run()
+    assert not at.chat_input
+    at.text_input[0].input("made-up-code")
+    at.button[0].click().run()
+    warnings = [w.value for w in at.warning]
+    assert LIMIT_MESSAGES["busy"] in warnings
+    assert INVITE_WRONG not in warnings
+    assert "invite_hash" not in at.session_state

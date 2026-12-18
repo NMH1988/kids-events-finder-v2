@@ -313,3 +313,23 @@ def test_script_reports_an_unreadable_file_without_a_traceback(capsys):
     config.INVITE_CODES_FILE.write_text("{broken", encoding="utf-8")
     assert main(["list"]) == 2
     assert "cannot be read" in capsys.readouterr().out
+
+
+def test_a_code_with_too_much_text_is_refused_on_the_server():
+    """The length limit is checked on the server before hashing (2.9), even around a real code."""
+    code = access.create_code()
+    assert access.accepted_code_hash(f" {code} ") == access.hash_code(code)
+    assert access.accepted_code_hash(code + " " * config.INVITE_CODE_MAX_CHARS) is None
+    assert access.accepted_code_hash("   ") is None
+    assert access.accepted_code_hash(None) is None
+
+
+def test_an_unreadable_store_is_busy_for_a_typed_code():
+    """Code review T3.3: an unreadable store is "busy", so a good code is not called wrong."""
+    code = access.create_code()
+    config.INVITE_CODES_FILE.write_text("{not json", encoding="utf-8")
+    assert access.code_status(access.hash_code(code)) == "busy"
+    with pytest.raises(access.AccessDenied) as caught:
+        access.accepted_code_hash(code)
+    assert caught.value.kind == "busy"
+    assert access.accepted_code_hash("x" * (config.INVITE_CODE_MAX_CHARS + 1)) is None

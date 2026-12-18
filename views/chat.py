@@ -823,7 +823,11 @@ def has_invite() -> bool:
     """Return True when no code is required or this session entered a code that is still active."""
     if not config.INVITE_CODES_REQUIRED:
         return True
-    return access.is_valid(st.session_state.get("invite_hash"))
+    status = access.code_status(st.session_state.get("invite_hash"))
+    if status == "busy":
+        # The store could not be read: say so, rather than let a good code look wrong.
+        st.warning(LIMIT_MESSAGES["busy"])
+    return status == "active"
 
 
 def _reserve_step() -> bool:
@@ -842,17 +846,6 @@ def _reserve_step() -> bool:
     return True
 
 
-def accepted_code_hash(typed: str | None) -> str | None:
-    """Return the hash of a typed code if it is active; the length is checked before hashing."""
-    # Streamlit already cuts the widget's value to max_chars on the server; this second check
-    # keeps the rule when the logic is reused without the widget (2.9; security review T3.3).
-    typed = typed or ""
-    if not typed.strip() or len(typed) > config.INVITE_CODE_MAX_CHARS:
-        return None
-    code_hash = access.hash_code(typed)
-    return code_hash if access.is_valid(code_hash) else None
-
-
 def _render_invite_gate() -> None:
     """Ask for an invite code; keep only its hash in the session, never the code itself."""
     st.info(INVITE_GATE, icon="🔑")
@@ -863,7 +856,13 @@ def _render_invite_gate() -> None:
         sent = st.form_submit_button("Start chatting")
     if not sent:
         return
-    code_hash = accepted_code_hash(typed)
+    # Streamlit already cuts the widget's value to max_chars on the server; access checks the
+    # length again before hashing, for any caller without the widget (2.9; security review T3.3).
+    try:
+        code_hash = access.accepted_code_hash(typed)
+    except access.AccessDenied as exc:
+        st.warning(LIMIT_MESSAGES[exc.kind])
+        return
     if code_hash:
         st.session_state.invite_hash = code_hash
         st.rerun()
