@@ -594,19 +594,37 @@ def test_a_rerun_request_during_a_write_is_kept_not_raised():
     assert isinstance(report.deferred, StopException)
 
 
+STOP_TEXT_MARKER = "ERROR-TEXT-MARKER-7c2"
+
+
 def _run_page(kind: str):
     """Call the chat's _run once with a fake graph; st.rerun only records that it was called."""
     import streamlit as st
     from streamlit.runtime.scriptrunner_utils.exceptions import StopException
 
-    from src.agent.runner import TurnResult
+    from src.agent.runner import NO_ANSWER_MESSAGE, STEP_LIMIT_MESSAGE, TurnResult, TurnStopped
     from tests.fakes import grant_invite
     from views import chat
     from views.sidebar import Settings
 
+    # The runner's stops (T5.4), and another error whose own text must never reach the page
+    # (AppTest runs only this function's source, so they are built here).
+    stops = {
+        "step_limit": TurnStopped(STEP_LIMIT_MESSAGE),
+        "no_answer": TurnStopped(NO_ANSWER_MESSAGE),
+        "other": RuntimeError("ERROR-TEXT-MARKER-7c2"),
+        "step_limit_on_resume": TurnStopped(STEP_LIMIT_MESSAGE),
+        "other_on_resume_used": RuntimeError("ERROR-TEXT-MARKER-7c2"),
+        "other_on_resume_waiting": RuntimeError("ERROR-TEXT-MARKER-7c2"),
+        "other_on_resume_unknown": RuntimeError("ERROR-TEXT-MARKER-7c2"),
+    }
     grant_invite()  # T3.3: the chat runs steps only for a session with a code
     ss = st.session_state
     ss.history, ss.pending, ss.reruns = [], None, 0
+    ss.thread_id = "t54-page"
+    if kind.endswith(("_on_resume", "_resume_used", "_resume_waiting", "_resume_unknown")):
+        # The panel of the pause the resumed run used up before it stopped.
+        ss.pending = {"result": TurnResult(status="needs_approval"), "question": "zoo?"}
 
     def step(graph, progress):
         """Record what _run passed, report two steps and finish as asked."""
@@ -617,6 +635,8 @@ def _run_page(kind: str):
             progress.deferred = StopException()  # as if the parent clicked during the turn
         if kind == "approval":
             return TurnResult(status="needs_approval", pending_tool_calls=[{"id": "w1"}])
+        if kind in stops:
+            raise stops[kind]
         return TurnResult(status="done", answer="Fine.")
 
     def fake_rerun(*args, **kwargs):
@@ -632,12 +652,24 @@ def _run_page(kind: str):
         rerank=False,
     )
     original_graph, original_rerun = chat._graph, chat.st.rerun
+    original_waits = chat.thread_waits
+
+    # Whether the conversation still waits on the pause, as the runner would read it.
+    def fake_waits(graph, thread_id):
+        """Say whether the pause still waits; "unknown" fails like a broken check."""
+        assert thread_id == "t54-page"  # the conversation of this session
+        if kind == "other_on_resume_unknown":
+            raise LookupError("CHECK-TEXT-MARKER-5d8")
+        return kind == "other_on_resume_waiting"
+
+    chat.thread_waits = fake_waits
     chat._graph = lambda *args: "fake-graph"
     chat.st.rerun = fake_rerun
     try:
         chat._run(step, "zoo?", settings)
     finally:
         chat._graph, chat.st.rerun = original_graph, original_rerun
+        chat.thread_waits = original_waits
 
 
 def test_run_shows_the_steps_stores_the_answer_and_closes_the_box():
@@ -1857,3 +1889,96 @@ def test_shared_feedback_can_still_be_deleted_behind_the_gate():
     button.click().run()
     assert at.session_state["deleted_for"] == "made-up-session"
     assert at.session_state["shared_feedback"] is False
+
+
+@pytest.mark.parametrize(
+    ("kind", "shown"),
+    [
+        ("step_limit", "more steps than the app allows"),
+        ("no_answer", "did not answer in time"),
+        ("other", "Something went wrong while calling the model service"),
+    ],
+)
+def test_run_names_why_a_turn_stopped_and_never_shows_the_errors_text(kind, shown):
+    """T5.4 AC1, AC2: the step limit and a timeout get their own text; other errors today's."""
+    from src.agent.runner import NO_ANSWER_MESSAGE, STEP_LIMIT_MESSAGE
+    from views.chat import TURN_FAILED_MESSAGE
+
+    at = AppTest.from_function(_run_page, args=(kind,), default_timeout=30).run()
+    assert not at.exception
+    messages = [w.value for w in at.warning] + [e.value for e in at.error]
+    expected = {
+        "step_limit": STEP_LIMIT_MESSAGE,
+        "no_answer": NO_ANSWER_MESSAGE,
+        "other": TURN_FAILED_MESSAGE,
+    }[kind]
+    assert messages == [expected] and shown in expected
+    # Every element's own text (alerts, text, Markdown, captions) and the box labels.
+    page = " ".join(
+        [str(getattr(element, "value", "")) for element in at.main]
+        + [m.value for m in at.markdown]
+        + [t.value for t in at.text]
+        + [c.value for c in at.caption]
+        + [s.label for s in at.status]
+    )
+    assert STOP_TEXT_MARKER not in page
+    assert at.session_state["history"] == [] and at.session_state["pending"] is None
+    assert at.session_state["reruns"] == 0
+
+
+@pytest.mark.parametrize(
+    ("kind", "kept"),
+    [
+        ("step_limit_on_resume", ("warning", "STEP")),
+        ("other_on_resume_used", ("error", "FAILED")),
+    ],
+)
+def test_a_stopped_resume_clears_the_used_panel_so_the_chat_box_opens(kind, kept):
+    """Code review rounds 1-2: after a resumed turn stops, no dead panel keeps the chat box shut."""
+    from src.agent.runner import STEP_LIMIT_MESSAGE
+    from views.chat import TURN_FAILED_MESSAGE
+
+    at = AppTest.from_function(_run_page, args=(kind,), default_timeout=30).run()
+    assert not at.exception
+    assert at.session_state["pending"] is None
+    text = STEP_LIMIT_MESSAGE if kept[1] == "STEP" else TURN_FAILED_MESSAGE
+    # Kept for the redraw, which shows it once the old panel is gone (as for a stale decision).
+    assert at.session_state["stop_message"] == (kept[0], text)
+    assert at.session_state["reruns"] == 1
+
+
+@pytest.mark.parametrize("kind", ["other_on_resume_waiting", "other_on_resume_unknown"])
+def test_an_error_before_the_pause_was_used_keeps_the_panel(kind, caplog):
+    """Code review rounds 2-3: a pause that still waits, or may, keeps its panel; logs stay bare."""
+    import logging
+
+    from views.chat import TURN_FAILED_MESSAGE
+
+    with caplog.at_level(logging.DEBUG):
+        at = AppTest.from_function(_run_page, args=(kind,), default_timeout=30).run()
+    assert not at.exception
+    assert at.session_state["pending"] is not None
+    assert [e.value for e in at.error] == [TURN_FAILED_MESSAGE]
+    assert at.session_state["reruns"] == 0
+    ours = [
+        (r.getMessage(), getattr(r, "type", None)) for r in caplog.records if r.name == "views.chat"
+    ]
+    expected = [("turn_failed", "RuntimeError")]
+    if kind == "other_on_resume_unknown":
+        expected.append(("pause_check_failed", "LookupError"))
+    assert ours == expected
+    for record in caplog.records:
+        assert "MARKER" not in str(record.__dict__)
+
+
+@pytest.mark.parametrize("level", ["warning", "error"])
+def test_a_kept_stop_message_is_shown_once_after_the_redraw(level):
+    """T5.4: the message kept by `_show_stop` is shown at the top of the chat, one time."""
+    text = "A fixed stop message."
+    at = AppTest.from_function(_chat_page, default_timeout=30)
+    at.session_state["stop_message"] = (level, text)
+    at.run()
+    assert not at.exception
+    assert [e.value for e in getattr(at, level)].count(text) == 1
+    at.run()
+    assert text not in [e.value for e in getattr(at, level)]

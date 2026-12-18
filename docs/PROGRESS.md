@@ -20,11 +20,23 @@ Keep the entry short and record what the code does not say: decisions, gotchas, 
 - **Follow-ups:** <tickets or open points, or "none">
 ```
 
-**Numbers with `#`:** `#<n>` is an issue or PR in https://github.com/NMH1988/kids-events-finder.
+**Numbers with `#`:** in entries dated before 2026-12-15, `#<n>` is an issue or PR in https://github.com/NMH1988/kids-events-finder (the Capstone repository); from 2026-12-15 on, in https://github.com/NMH1988/kids-events-finder-v2.
 
 ## Entries
 
 - [2026-12-15 · T3.3 Invite codes and rate limits · PR #22 (closes #21)](progress/2026-12-15-T3.3.md)
+- [2026-12-16 · T6.3 Python lock file: ticket and criteria · PR #37 (refs #36)](progress/2026-12-16-T6.3.md)
+- [2026-12-15 · T1.7 Enforce the reviewers' never-open and allowlist rules with deny rules and hooks · PR #11 (closes #9)](progress/2026-12-15-T1.7.md)
+- [2026-12-15 · T1.11 CI jobs and PR link check, T1.12 path-scoped rules, T1.13 app-tester: tickets and criteria · PR #26 (refs #23, #24, #25)](progress/2026-12-15-T1.11.md)
+- [2026-12-15 · T5.20 Answer cannot pass itself off as the trip plan box: criterion for the app's own icons · PR #29 (refs #14)](progress/2026-12-15-T5.20-2.md)
+- [2026-12-15 · T5.21 No live formula in a table's CSV download: ticket and criteria · PR #18 (refs #15)](progress/2026-12-15-T5.21.md)
+- [2026-12-15 · T5.22 Runner checks while a pause waits, T5.23 stopped turns in the evaluation: tickets and criteria · PR #33 (refs #31, #32)](progress/2026-12-15-T5.22.md)
+- [2026-12-15 · T6.2 Reviewer agents know the v2 stack: TypeScript, pnpm and Caddy · PR #5 (closes #3)](progress/2026-12-15-T6.2.md)
+- [2026-12-15 · T2.6 Chroma stays embedded: the four chromadb server advisories, proven unused · PR #30 (closes #27)](progress/2026-12-15-T2.6.md)
+- [2026-12-15 · T1.14 Per-reviewer shell command allowlist: ticket and criteria · PR #35 (refs #34)](progress/2026-12-15-T1.14.md)
+- [2026-12-15 · T5.4 Clear messages when the agent stops · PR #19 (closes #6)](progress/2026-12-15-T5.4.md)
+- [2026-12-15 · T2.2 Licence decision for numpy, pillow and regex · PR #28 (closes #10)](progress/2026-12-15-T2.2.md)
+- [2026-12-15 · T2.4 Pin langgraph-sdk to the last orjson release instead of meteorjson · PR #20 (closes #13)](progress/2026-12-15-T2.4.md)
 - [2026-12-15 · T5.20 Answer cannot pass itself off as the trip plan box: ticket and criteria · PR #17 (refs #14)](progress/2026-12-15-T5.20.md)
 - [2026-12-15 · T5.3 Trip plan box from the tool results · PR #16 (closes #8)](progress/2026-12-15-T5.3.md)
 - [2026-12-15 · T5.5 Source credits for data from earlier turns · PR #12 (closes #7)](progress/2026-12-15-T5.5.md)

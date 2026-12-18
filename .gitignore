@@ -1,6 +1,8 @@
 # Secrets
 .streamlit/secrets.toml
 .env
+.env.*
+!.env.example
 
 # Local data: the vector index, feedback, evaluation runs, long-term memory and invite codes
 chroma/
