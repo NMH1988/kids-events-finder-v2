@@ -519,7 +519,7 @@ def test_claude_md_runs_security_review_on_agent_changes():
 # (CLAUDE.md: run on every change to .claude/agents/) sees the change and reviews it.
 PINNED_RULE_HASHES = {
     "ui-designer.md (whole file)": (
-        "589849c9cbb2bcdabce6ad716410e2540681b92882999b12cd7a3b16eeb4c96f"
+        "c49a419ed77dcd359771630c902e1c3adb0ad09e3aad037240396162a87affcf"
     ),
     "rulebook 3.4": "cbddc0505887332eb9c8f7c9a49cf7572fc8de8126a321b104b6e4f311b8562d",
     "rulebook 6.4 fonts": "c82cf8668095529bd518e8bdd3ab47d9eb51117918052f15b5a57ae7935dae08",
@@ -765,9 +765,9 @@ RUNNER = (
     r"|playwright|caddy|bun|bunx|deno|uvx|pipx)(?:\.exe|\.cmd)?\b"
 )
 RUNNER_LINES_HASH = {
-    "code-reviewer.md": "fd6f55a6d358f5a0bc8266001c7246baf7179a867d6d6815d64c2a069aeeb0f2",
-    "security-reviewer.md": "1e62931bead121118d6ba5a328dcd27a6858b69fa0c53b90e701011eff8c1d10",
-    "legal-reviewer.md": "457df3bfd272e889e9597bbf0c9c8c060878bd681a7202698ab049a4802d548a",
+    "code-reviewer.md": "1d9b266c1e9b2603a20842c9a51ddd53117820bdeaf418369667af319762ee78",
+    "security-reviewer.md": "814f633be007db601c417984548d9dbfd341b53b66bddf70e2bee5508d110827",
+    "legal-reviewer.md": "cfb52b0eaf51d22aa092506a9bae3043e920f8a476a55b2f27039a4d3733fefc",
 }
 BASH_ALLOWLIST_HASH = {
     "code-reviewer.md": "351d2d585a88e45e75261c888796f9ebb66728e382f8d498df6b91b4a906b7c6",
@@ -798,6 +798,27 @@ def test_bash_allowlists_are_pinned(name):
     """A reviewer's list of allowed shell commands keeps its reviewed text."""
     digest = hashlib.sha256(bash_allowlist(name).encode("utf-8")).hexdigest()
     assert digest == BASH_ALLOWLIST_HASH[name], digest
+
+
+# T1.7: each agent's description line, pinned on its own (it says which rules are enforced).
+DESCRIPTION_HASH = {
+    "code-reviewer.md": "159f0726a72daf63c40e5c59b706bfa3c930d9561f33ba6f49bef71de5f667ea",
+    "legal-reviewer.md": "4c4e5b3aa6ca8602165e1130e178a369f0f95d201b8e4409423546b6b08919fc",
+    "security-reviewer.md": "7a482df2ef9f5f42267d8fffd32333bc590059c5dbf4350007c65429494ccf3e",
+    "ui-designer.md": "5a9c352ceac7c0a0887d176f1f95d8a4c52079c23b1bf62c60ca5a86d1596a0f",
+}
+
+
+def description_line(name: str) -> str:
+    """Return an agent's description line."""
+    return next(line for line in read(name).splitlines() if line.startswith("description:"))
+
+
+@pytest.mark.parametrize("name", ALL_AGENTS)
+def test_description_lines_are_pinned(name):
+    """A changed description, such as a dropped rule or an added exception, changes its hash."""
+    digest = hashlib.sha256(description_line(name).encode("utf-8")).hexdigest()
+    assert digest == DESCRIPTION_HASH[name], digest
 
 
 def test_runner_pin_catches_a_planted_command():

@@ -24,6 +24,7 @@ Keep the entry short and record what the code does not say: decisions, gotchas, 
 
 ## Entries
 
+- [2026-12-15 · T1.7 Enforce the reviewers' never-open and allowlist rules with deny rules and hooks · PR #11 (closes #9)](progress/2026-12-15-T1.7.md)
 - [2026-12-15 · T1.11 CI jobs and PR link check, T1.12 path-scoped rules, T1.13 app-tester: tickets and criteria · PR #26 (refs #23, #24, #25)](progress/2026-12-15-T1.11.md)
 - [2026-12-15 · T5.20 Answer cannot pass itself off as the trip plan box: criterion for the app's own icons · PR #29 (refs #14)](progress/2026-12-15-T5.20-2.md)
 - [2026-12-15 · T5.21 No live formula in a table's CSV download: ticket and criteria · PR #18 (refs #15)](progress/2026-12-15-T5.21.md)
