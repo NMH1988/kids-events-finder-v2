@@ -1987,3 +1987,23 @@ def test_an_unreadable_store_says_busy_not_wrong():
     assert LIMIT_MESSAGES["busy"] in warnings
     assert INVITE_WRONG not in warnings
     assert "invite_hash" not in at.session_state
+
+
+def test_a_session_code_with_a_busy_store_keeps_the_chat_closed():
+    """Code review T3.3 round 2: a busy store closes the chat once, warns once, keeps the hash."""
+    from src import access, config
+    from views.chat import LIMIT_MESSAGES
+
+    code_hash = access.hash_code(access.create_code())
+    config.INVITE_CODES_FILE.write_text("{not json", encoding="utf-8")
+    at = AppTest.from_function(_gate_page, default_timeout=30)
+    at.session_state["invite_hash"] = code_hash
+    at.run()
+    assert not at.exception
+    assert not at.chat_input
+    assert [w.value for w in at.warning].count(LIMIT_MESSAGES["busy"]) == 1
+    at.text_input[0].input("made-up-code")
+    at.button[0].click().run()
+    assert [w.value for w in at.warning].count(LIMIT_MESSAGES["busy"]) == 1
+    assert at.session_state["invite_hash"] == code_hash
+    assert at.session_state["graph_builds"] == 0

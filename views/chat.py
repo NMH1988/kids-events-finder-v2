@@ -819,15 +819,11 @@ def _render_shared_feedback_delete() -> None:
         st.toast(f"Deleted {deleted} shared record(s).")
 
 
-def has_invite() -> bool:
-    """Return True when no code is required or this session entered a code that is still active."""
+def invite_status() -> str:
+    """Return "active" when no code is required or this session's code is active; else why not."""
     if not config.INVITE_CODES_REQUIRED:
-        return True
-    status = access.code_status(st.session_state.get("invite_hash"))
-    if status == "busy":
-        # The store could not be read: say so, rather than let a good code look wrong.
-        st.warning(LIMIT_MESSAGES["busy"])
-    return status == "active"
+        return "active"
+    return access.code_status(st.session_state.get("invite_hash"))
 
 
 def _reserve_step() -> bool:
@@ -846,7 +842,7 @@ def _reserve_step() -> bool:
     return True
 
 
-def _render_invite_gate() -> None:
+def _render_invite_gate(busy_shown: bool = False) -> None:
     """Ask for an invite code; keep only its hash in the session, never the code itself."""
     st.info(INVITE_GATE, icon="🔑")
     with st.form("invite_form", clear_on_submit=True):
@@ -861,7 +857,8 @@ def _render_invite_gate() -> None:
     try:
         code_hash = access.accepted_code_hash(typed)
     except access.AccessDenied as exc:
-        st.warning(LIMIT_MESSAGES[exc.kind])
+        if not busy_shown:  # the same run already said the store is busy (code review T3.3)
+            st.warning(LIMIT_MESSAGES[exc.kind])
         return
     if code_hash:
         st.session_state.invite_hash = code_hash
@@ -905,10 +902,14 @@ def render_chat(settings: Settings) -> None:
         "🤖 You are chatting with an AI assistant, not a person. Its answers are AI-generated and "
         "can be wrong. Please don't type names, exact ages, health information or contact details."
     )
-    if not has_invite():
+    status = invite_status()
+    if status != "active":
         # No valid code: no conversation, no approval panel and no input box (T3.3). The
         # retention watch keeps running, so a kept page copy still goes after 2 hours (2.7).
-        _render_invite_gate()
+        if status == "busy":
+            # The store could not be read: say so, rather than let a good code look wrong.
+            st.warning(LIMIT_MESSAGES["busy"])
+        _render_invite_gate(busy_shown=status == "busy")
         _watch_retention()
         # Withdrawing consent to shared feedback makes no model call, so it stays offered
         # behind the gate (legal review T3.3, round 2; GDPR Art. 7(3)).

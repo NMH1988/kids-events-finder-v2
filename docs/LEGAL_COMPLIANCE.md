@@ -666,9 +666,10 @@ Capstone demo with synthetic data.
 - [ ] Invite codes before real users (T3.3, legal review): a maximum lifetime for codes, or
       expiry after a time without use (Art. 5(1)(e)); the legitimate interest and the right to
       object named in the Datenschutzerklärung (Art. 13(1)(d), 21(4)); whether erasure on request
-      is enough for 2.8. Today the owner keeps no list of who received which code, so the hashes
-      cannot be linked to a person; a list would need its own register entry and a change to
-      the About text.
+      is enough for 2.8 (a parent can show their code to use their rights, Art. 11(2)). Today the
+      owner keeps no list of who received which code, so the hashes are not linked to a person in
+      the app's records (the way a code was handed over may still link it, Recital 26); a list
+      would need its own register entry and a change to the About text.
 - [ ] Web Push: own opt-in screen, minimal payload, subscriptions deleted after the trip date.
 - [ ] Ticketmaster: family events only, drop 18+ events; privacy link in the footer.
 - [ ] Overpass: own or another instance; caching. (Identifying User-Agent with the repository as

@@ -167,11 +167,9 @@ def is_valid(code_hash: str, path: Path | None = None) -> bool:
 
 
 def accepted_code_hash(typed: str | None, path: Path | None = None) -> str | None:
-    """Return the hash of a typed code if it is active; the length is checked before hashing.
-
-    Raises AccessDenied("busy") when the store cannot be read, so the parent is not told that a
-    good code is wrong. Kept here, not in the view, so the v2 API applies the same rule (2.9).
-    """
+    """Return the hash of a typed code if it is active; the length is checked before hashing."""
+    # Raises AccessDenied("busy") when the store cannot be read, so the parent is not told that a
+    # good code is wrong. Kept here, not in the view, so the v2 API applies the same rule (2.9).
     typed = typed or ""
     if not typed.strip() or len(typed) > config.INVITE_CODE_MAX_CHARS:
         return None
