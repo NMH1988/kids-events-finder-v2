@@ -243,34 +243,64 @@ The users are parents, but the app handles data about children, who are speciall
   common data file types. A pattern by a file type the hook does not list, or a Grep glob the tool
   splits in a way the hook does not, can still reach stored data; there only the deny rules, which
   Claude Code applies to searches on a best-effort basis, and git-ignore stand in the way. Shell
-  commands are not covered by the deny rules: the hook refuses those that name these paths, print
-  the environment or a token, check out a PR or set git to run a program, but a wildcard, a
-  variable, a commit id or a script can avoid the names, so the shell check is a tripwire, not a
-  block. The legal reviewer's web allowlist binds its WebFetch and, as a tripwire, its shell (only
-  `gh` on this repository's PRs and issues and `git fetch origin pull/<n>/head`, no other network
-  commands, no proxy, `$`, backtick or `{a,b}`/`{a..b}` brace, no `>` redirection (except to
-  `/dev/null` and `N>&M`), no interpreter reading `-` or a heredoc and no command over 2,000
-  characters or one line; its licence listing is excepted from the one-line, stdin and redirection
-  rules, the text of a data heredoc from all of them), and relies on Claude Code naming the agent in
-  each call. The file tools cannot edit `.claude/settings*.json`, `.claude/hooks/`, a `.git` file or
+  commands are not covered by the deny rules. For the main session and any other agent the hook
+  refuses the shell commands that name these paths, print the environment or a token, check out a
+  PR or set git to run a program, but a wildcard, a variable, a commit id or a script can avoid
+  the names, so that check is a tripwire, not a block. For `code-reviewer`, `legal-reviewer` and
+  `security-reviewer` the shell is a block, not a tripwire (T1.14, owner decision 2026-12-15): the
+  hook runs only a command on that agent's allowlist (`.claude/hooks/shell_allowlist.json`, read
+  with `guard.py`): exact program and subcommand words, each with its own list of options and
+  operands (digits, a commit, a revision, a path inside the project, a pull-request number, a
+  single-quoted pattern), no variable, `$`, backtick, brace, glob, `cd`, `-C` or redirection except
+  `2>&1` or `2>/dev/null` at the end, at most one pipe into `head -n`, `tail -n`, `wc -l` or
+  `grep`, no command over 2,000 characters and no PowerShell. `gh pr comment <n> --body-file -`
+  runs only as the posting heredoc with the agent's own delimiter (a body of at most 8,000
+  characters that holds no key prefix such as `sk-or-` or `ghp_` followed by 20 token
+  characters); `gh`'s `--jq` runs only with the agent's pinned round query; pytest and ruff run only
+  with the project's `.venv` and from the project folder; the legal reviewer's licence listing is
+  pinned in the hook. A command off the list is refused whatever its spelling, so a wildcard or
+  a script cannot avoid it. The legal reviewer's web allowlist binds its WebFetch. Both rely on
+  Claude Code naming the agent in each call. Token stores (`.git-credentials`,
+  `.config/git/credentials`, `.config/gh/`, `GitHub CLI/`, `.ssh/`, `.netrc`, `_netrc`,
+  `.git/config*`, `.git/modules/`, Claude Code's own `.claude.json`, `.credentials.json` and
+  `.claude/settings.local.json`) are on the never-open list for the file tools and the shell.
+  The file tools cannot edit `.claude/settings*.json`, `.claude/hooks/`, a `.git` file or
   anything inside a `.git/` folder or a file named like a `python` interpreter, so they cannot
-  switch the block off; in the shell, a command that names the settings, the hook, `.git/hooks` or
-  `.git/config` and could write them is refused, as a tripwire only. The owner changes them by hand.
-  A shell command over 16,000 characters (the text of a data heredoc not counted) and a search
-  pattern beyond the hook's limits are refused, and the hook judges each call in a child process
-  that it stops after 5 s, refusing the call, so no input holds the hook past Claude Code's timeout.
-  Not covered: a hard link to a key file; a file the legal reviewer writes without a redirection
-  (e.g. `tee`, `cp`, a git output option), such as a planted git configuration; quoted text the
-  legal reviewer runs as a script (piped to an interpreter, `env -S`, `git difftool -x`, `git grep
-  -O`); the user's own git configuration and git settings that run a program but are not on the
-  hook's list; token stores outside the list above (git and GitHub CLI credentials, `~/.ssh/`); a
-  `python` placed on the `PATH` (the hook runs with the first one, as `python -I -S`); blank and
-  control characters that PowerShell reads differently from the hook; search patterns with a
-  backslash, a `..` inside braces, a drive-relative form, or a literal folder after a wildcard that
-  leads to a copy of a key file deeper in the tree; the legal reviewer's licence listing, which the
-  hook compares with its agent file, a file the tools can edit. The settings also make Claude Code
-  refuse the call when the hook fails or runs past its 10 s timeout (tried live with stand-in
-  hooks on 2026-12-15).
+  switch the block off; in the shell, a command that names the settings, the hook, `.git/hooks`
+  or `.git/config` and could write them is refused, as a tripwire only (the reviewers'
+  allowlist runs no program that writes a project file; git's fetch writes its own object store
+  and refs, the tools their caches, and pytest runs the checked-out code, see Not covered).
+  The owner changes them by hand. A shell command over 16,000 characters (the text of a data
+  heredoc not counted) and a search pattern beyond the hook's limits are refused, and the hook
+  judges each call in a child process that it stops after 5 s, refusing the call, so no input
+  holds the hook past Claude Code's timeout.
+  Not covered: a hard link to a key file; the user's own git configuration and a program planted
+  on the `PATH` or in the project that an allowed `git`, `gh` or pytest run starts (pytest runs
+  the checked-out code, which the reviewers' own rules limit to the owner's own PRs); a GitHub CLI
+  folder moved by `GH_CONFIG_DIR` or `XDG_CONFIG_HOME` and a token held in the Windows Credential
+  Manager; token stores outside the list above, among them a backup or sibling copy of Claude
+  Code's `.claude.json` or `.credentials.json` (`.claude.json.backup`), which the Read tool opens
+  because those names are matched exactly (owner decision 2026-12-20);
+  `.claude/settings.local.json` for Grep and Glob: the hook's search check does not refuse the
+  `.claude` folder as it refuses `.streamlit` and `.git`, so a search of `.claude` with no glob,
+  or with a glob such as `settings.*`, has only the deny rule in its way, and the file is not in
+  the project's `.gitignore` (code-reviewer round 4 of T1.14); a reviewer's `git grep` operand
+  that names a revision (a branch, `refs/stash` or a commit id) where a path is expected, and
+  `git show` of an object id, which print a tree or blob holding a git-ignored file if one was
+  ever stashed with `git stash -a` or added and then unstaged (no allowed command lists such ids;
+  security-reviewer round 5 of T1.14, Low); for both, the fix by the owner's hand follows in
+  T1.15 (owner decision 2026-12-20); the invite-code store `data/invites/` (T3.3), which is on
+  no never-open list until T1.15; a key in a posted body without a known prefix, with fewer than
+  20 token characters after it or broken by another character; a Grep glob the
+  tool splits in a way the hook does not (Q5 of T1.14); search patterns with a backslash, a `..`
+  inside braces, a drive-relative form, or a literal folder after a wildcard that leads to a copy
+  of a key file deeper in the tree; the main session's and other agents' shell, which stays a
+  tripwire (a wildcard or a variable there can still reach the token stores) and the main
+  session's own posts (a key in a body it posts is not checked); a `python` placed on the
+  `PATH` (the hook runs with the first one, as `python -I -S`); blank and control characters
+  that PowerShell reads differently from the hook; and the reliance on Claude Code naming the
+  agent. The settings also make Claude Code refuse the call when the hook fails or runs past its
+  10 s timeout (tried live with stand-in hooks on 2026-12-15).
 - **2.10 No tracing, quiet logs.** No LangSmith or other third-party tracing, observability or
   error-reporting service (they would receive messages, age groups and trip settings): the tracing
   switches in `config.TRACING_ENV_OFF` are forced off in `src/llm.py`. Libraries that log request
@@ -629,8 +659,9 @@ Capstone demo with synthetic data.
       first; the tool also sends what commands print and what is pasted into it, to a provider
       in the US, so the transfer needs its own basis (Art. 44 ff.: the EU-US Data Privacy
       Framework or SCCs), and a DPA may come only with a commercial plan; decide with the
-      Datenschutzberater. The T1.7 block keeps Claude Code's file tools away
-      from the stored data, but its shell check is only a tripwire (2.9).
+      Datenschutzberater. The T1.7 block keeps Claude Code's file tools away from the stored
+      data; the three reviewers' shell is held by an allowlist (T1.14), while the main
+      session's and other agents' shell check stays a tripwire (2.9).
 - [ ] Lawyer / Datenschutzberater: DPIA needed for activity variety (and § 38 BDSG)? Impressum
       without the home address? Consent withdrawal for shared feedback? Web Push services as
       processors? UK GDPR if UK parents are targeted?

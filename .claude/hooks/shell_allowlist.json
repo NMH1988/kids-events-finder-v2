@@ -1,0 +1,462 @@
+{
+  "listing": ".venv/Scripts/python.exe -I -B - <<'PY'\nfrom importlib.metadata import distributions\nrows = {}\nfor d in distributions():\n    m = d.metadata\n    classifiers = [c.split(\" :: \")[-1] for c in m.get_all(\"Classifier\") or [] if c.startswith(\"License ::\")]\n    licence = m.get(\"License-Expression\") or \"; \".join(classifiers) or ((m.get(\"License\") or \"\").strip().split(\"\\n\")[0] or \"UNKNOWN\")\n    rows[m[\"Name\"].lower()] = (m[\"Name\"], d.version, licence[:80])\nfor _, row in sorted(rows.items()):\n    print(*row, sep=\" | \")\nprint(len(rows), \"installed distributions\")\nPY",
+  "jq": {
+    "code-reviewer": "[.comments[] | select(.author.login == \"NMH1988\") | .body | select(startswith(\"**code-reviewer**\")) | (split(\"\\n\")[0] | capture(\"round (?<n>[0-9]+)\")? | .n | tonumber)] | (max // 0) + 1",
+    "legal-reviewer": "[.comments[] | select(.author.login == \"NMH1988\") | .body | select(startswith(\"**legal-reviewer**\")) | (split(\"\\n\")[0] | capture(\"(round|run) (?<n>[0-9]+)\")? | .n | tonumber)] | (max // 0) + 1"
+  },
+  "heredoc_prefix": {
+    "code-reviewer": "REVIEW",
+    "legal-reviewer": "LEGAL",
+    "security-reviewer": "SECURITY"
+  },
+  "commands": [
+    {
+      "words": [
+        "git",
+        "status",
+        "--short"
+      ],
+      "agents": [
+        "code-reviewer",
+        "legal-reviewer",
+        "security-reviewer"
+      ],
+      "options": {},
+      "args": [],
+      "after_dd": null,
+      "project_cwd": false
+    },
+    {
+      "words": [
+        "git",
+        "diff"
+      ],
+      "agents": [
+        "code-reviewer",
+        "legal-reviewer",
+        "security-reviewer"
+      ],
+      "options": {
+        "--stat": null,
+        "--name-only": null,
+        "--name-status": null,
+        "--no-color": null
+      },
+      "args": [
+        [
+          "revspec",
+          0,
+          2
+        ]
+      ],
+      "after_dd": "path",
+      "project_cwd": false
+    },
+    {
+      "words": [
+        "git",
+        "log"
+      ],
+      "agents": [
+        "code-reviewer",
+        "legal-reviewer",
+        "security-reviewer"
+      ],
+      "options": {
+        "--oneline": null,
+        "--stat": null,
+        "--name-only": null,
+        "--no-color": null,
+        "-p": null,
+        "-n": "digits",
+        "--format=": "quoted",
+        "--date=": "date",
+        "-S": "pattern"
+      },
+      "args": [
+        [
+          "revspec",
+          0,
+          2
+        ]
+      ],
+      "after_dd": "path",
+      "project_cwd": false
+    },
+    {
+      "words": [
+        "git",
+        "show"
+      ],
+      "agents": [
+        "code-reviewer",
+        "legal-reviewer",
+        "security-reviewer"
+      ],
+      "options": {
+        "--stat": null,
+        "--name-only": null,
+        "--no-color": null,
+        "--format=": "quoted"
+      },
+      "args": [
+        [
+          "showspec",
+          1,
+          1
+        ]
+      ],
+      "after_dd": null,
+      "project_cwd": false
+    },
+    {
+      "words": [
+        "git",
+        "rev-parse"
+      ],
+      "agents": [
+        "code-reviewer",
+        "legal-reviewer",
+        "security-reviewer"
+      ],
+      "options": {},
+      "args": [
+        [
+          "commit",
+          1,
+          1
+        ]
+      ],
+      "after_dd": null,
+      "project_cwd": false
+    },
+    {
+      "words": [
+        "git",
+        "branch",
+        "--show-current"
+      ],
+      "agents": [
+        "code-reviewer",
+        "legal-reviewer",
+        "security-reviewer"
+      ],
+      "options": {},
+      "args": [],
+      "after_dd": null,
+      "project_cwd": false
+    },
+    {
+      "words": [
+        "git",
+        "ls-tree"
+      ],
+      "agents": [
+        "code-reviewer",
+        "legal-reviewer",
+        "security-reviewer"
+      ],
+      "options": {
+        "-r": null,
+        "--name-only": null
+      },
+      "args": [
+        [
+          "commit",
+          1,
+          1
+        ],
+        [
+          "path",
+          0,
+          8
+        ]
+      ],
+      "after_dd": null,
+      "project_cwd": false
+    },
+    {
+      "words": [
+        "git",
+        "fetch",
+        "origin",
+        "main"
+      ],
+      "agents": [
+        "code-reviewer",
+        "legal-reviewer",
+        "security-reviewer"
+      ],
+      "options": {},
+      "args": [],
+      "after_dd": null,
+      "project_cwd": false
+    },
+    {
+      "words": [
+        "git",
+        "fetch",
+        "origin"
+      ],
+      "agents": [
+        "code-reviewer",
+        "legal-reviewer",
+        "security-reviewer"
+      ],
+      "options": {},
+      "args": [
+        [
+          "pullref",
+          1,
+          1
+        ]
+      ],
+      "after_dd": null,
+      "project_cwd": false
+    },
+    {
+      "words": [
+        "git",
+        "ls-files"
+      ],
+      "agents": [
+        "legal-reviewer",
+        "security-reviewer"
+      ],
+      "options": {},
+      "args": [
+        [
+          "path",
+          0,
+          8
+        ]
+      ],
+      "after_dd": null,
+      "project_cwd": false
+    },
+    {
+      "words": [
+        "git",
+        "grep"
+      ],
+      "agents": [
+        "legal-reviewer",
+        "security-reviewer"
+      ],
+      "options": {
+        "-n": null,
+        "-i": null,
+        "-E": null,
+        "-F": null,
+        "-w": null,
+        "-l": null,
+        "-I": null
+      },
+      "args": [
+        [
+          "pattern",
+          1,
+          1
+        ],
+        [
+          "path",
+          0,
+          8
+        ]
+      ],
+      "after_dd": "path",
+      "project_cwd": false
+    },
+    {
+      "words": [
+        "git",
+        "check-ignore"
+      ],
+      "agents": [
+        "legal-reviewer"
+      ],
+      "options": {
+        "-v": null
+      },
+      "args": [
+        [
+          "path_any",
+          1,
+          8
+        ]
+      ],
+      "after_dd": null,
+      "project_cwd": false
+    },
+    {
+      "words": [
+        "gh",
+        "pr",
+        "view"
+      ],
+      "agents": [
+        "code-reviewer",
+        "legal-reviewer",
+        "security-reviewer"
+      ],
+      "options": {
+        "--json": "fields",
+        "--jq": "jq"
+      },
+      "args": [
+        [
+          "digits",
+          1,
+          1
+        ]
+      ],
+      "after_dd": null,
+      "project_cwd": false
+    },
+    {
+      "words": [
+        "gh",
+        "pr",
+        "diff"
+      ],
+      "agents": [
+        "code-reviewer",
+        "legal-reviewer",
+        "security-reviewer"
+      ],
+      "options": {
+        "--name-only": null
+      },
+      "args": [
+        [
+          "digits",
+          1,
+          1
+        ]
+      ],
+      "after_dd": null,
+      "project_cwd": false
+    },
+    {
+      "words": [
+        "gh",
+        "pr",
+        "checks"
+      ],
+      "agents": [
+        "code-reviewer",
+        "legal-reviewer",
+        "security-reviewer"
+      ],
+      "options": {},
+      "args": [
+        [
+          "digits",
+          1,
+          1
+        ]
+      ],
+      "after_dd": null,
+      "project_cwd": false
+    },
+    {
+      "words": [
+        "gh",
+        "pr",
+        "list"
+      ],
+      "agents": [
+        "code-reviewer",
+        "legal-reviewer",
+        "security-reviewer"
+      ],
+      "options": {
+        "--json": "fields",
+        "--head": "branch"
+      },
+      "args": [],
+      "after_dd": null,
+      "project_cwd": false
+    },
+    {
+      "words": [
+        "gh",
+        "issue",
+        "view"
+      ],
+      "agents": [
+        "code-reviewer",
+        "legal-reviewer",
+        "security-reviewer"
+      ],
+      "options": {
+        "--json": "fields"
+      },
+      "args": [
+        [
+          "digits",
+          1,
+          1
+        ]
+      ],
+      "after_dd": null,
+      "project_cwd": false
+    },
+    {
+      "words": [
+        ".venv/Scripts/python.exe",
+        "-m",
+        "pytest",
+        "-q",
+        "--disable-warnings",
+        "-p",
+        "no:cacheprovider"
+      ],
+      "agents": [
+        "code-reviewer",
+        "legal-reviewer",
+        "security-reviewer"
+      ],
+      "options": {},
+      "args": [
+        [
+          "testpath",
+          0,
+          12
+        ]
+      ],
+      "after_dd": null,
+      "project_cwd": true
+    },
+    {
+      "words": [
+        ".venv/Scripts/ruff.exe",
+        "check",
+        "--no-fix",
+        "."
+      ],
+      "agents": [
+        "code-reviewer"
+      ],
+      "options": {},
+      "args": [],
+      "after_dd": null,
+      "project_cwd": true
+    },
+    {
+      "words": [
+        ".venv/Scripts/ruff.exe",
+        "format",
+        "--check",
+        "."
+      ],
+      "agents": [
+        "code-reviewer"
+      ],
+      "options": {},
+      "args": [],
+      "after_dd": null,
+      "project_cwd": true
+    }
+  ]
+}
