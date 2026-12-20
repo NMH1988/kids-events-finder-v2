@@ -263,7 +263,9 @@ The users are parents, but the app handles data about children, who are speciall
   on the `PATH` or in the project that an allowed `git`, `gh` or pytest run starts (pytest runs
   the checked-out code, which the reviewers' own rules limit to the owner's own PRs); a GitHub CLI
   folder moved by `GH_CONFIG_DIR` or `XDG_CONFIG_HOME` and a token held in the Windows Credential
-  Manager; token stores outside the list above; a key in a posted body without a known prefix,
+  Manager; token stores outside the list above, among them a backup or sibling copy of Claude
+  Code's `.claude.json` or `.credentials.json` (`.claude.json.backup`), which the Read tool opens
+  because those names are matched exactly (owner decision 2026-12-20); a key in a posted body without a known prefix,
   with fewer than 20 token characters after it or broken by another character; a Grep glob the
   tool splits in a way the hook does not (Q5 of T1.14); search patterns with a backslash, a `..`
   inside braces, a drive-relative form, or a literal folder after a wildcard that leads to a copy
