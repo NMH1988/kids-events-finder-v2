@@ -1,0 +1,18 @@
+# Production (not deployed yet; "Before a public deployment" in docs/LEGAL_COMPLIANCE.md applies).
+# Same headers and logging rules as the local Caddyfile, plus HSTS on the real host name only.
+# Run from the repository root: caddy run --config caddy/production.Caddyfile
+{
+	admin off
+	log default {
+		output stderr
+		exclude http.log.error
+	}
+}
+
+import snippets.caddy
+
+{$KOF_HOST} {
+	import ../.caddy/csp.caddy
+	header Strict-Transport-Security "max-age=31536000; includeSubDomains"
+	import app
+}
