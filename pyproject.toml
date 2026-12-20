@@ -28,6 +28,8 @@ dependencies = [
     "openai==3.46.0",
     "pydantic==2.14.1",
     "rank-bm25==0.2.2",
+    # Transitive via tiktoken; pinned to the version with a licence decision (T2.2, T6.1).
+    "regex==2026.12.10",
     "requests==2.34.2",
     "streamlit==1.66.1",
     # Transitive via chromadb; pinned to the version with a licence decision (T6.1); a new version needs a new one.
