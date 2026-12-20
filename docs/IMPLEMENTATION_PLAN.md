@@ -98,7 +98,7 @@ Deadline: **2026-12-16** (Capstone review). The owner tasks O1-O7 come first for
 | [T1.11](tickets/T1.11.md) | CI: lint, test and security jobs, a PR link check and Dependabot for Actions | M | none | todo |
 | [T1.12](tickets/T1.12.md) | Path-scoped project rules in .claude/rules | S | none | todo |
 | [T1.13](tickets/T1.13.md) | app-tester agent with an offline demo mode | M | T1.7 | todo |
-| [T1.14](tickets/T1.14.md) | Per-reviewer shell command allowlist instead of the shell tripwire | L | T1.7, T6.2 | todo |
+| [T1.14](tickets/T1.14.md) | Per-reviewer shell command allowlist instead of the shell tripwire | L | T1.7, T6.2 | done |
 | [T6.3](tickets/T6.3.md) | Python lock file: CI installs exactly the versions tested and licence-checked | M | T6.1 | todo |
 | [T1.15](tickets/T1.15.md) | The guard keeps Claude out of the invite-code store and its script | S | T3.3, T1.7, T1.14 | todo |
 

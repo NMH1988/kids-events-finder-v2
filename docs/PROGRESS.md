@@ -25,6 +25,7 @@ Keep the entry short and record what the code does not say: decisions, gotchas, 
 ## Entries
 
 - [2026-12-15 · T6.1 v2 skeleton: FastAPI meta endpoint, TanStack Start notice page, Caddy headers, CI · PR pending (refs #1)](progress/2026-12-15-T6.1-2.md)
+- [2026-12-18 · T1.14 Per-reviewer shell command allowlist instead of the shell tripwire · PR #38 (closes #34)](progress/2026-12-18-T1.14.md)
 - [2026-12-20 · T1.15 Invite-code store in the guard: ticket and criteria · PR #40 (refs #39)](progress/2026-12-20-T1.15.md)
 - [2026-12-15 · T3.3 Invite codes and rate limits · PR #22 (closes #21)](progress/2026-12-15-T3.3.md)
 - [2026-12-16 · T6.3 Python lock file: ticket and criteria · PR #37 (refs #36)](progress/2026-12-16-T6.3.md)
