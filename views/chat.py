@@ -15,7 +15,7 @@ import streamlit as st
 from langgraph.checkpoint.memory import InMemorySaver
 from streamlit.runtime.scriptrunner_utils.exceptions import ScriptControlException
 
-from src import approval_form, config, memory, services
+from src import access, approval_form, config, memory, services
 from src.agent.runner import (
     InputRejected,
     StaleDecision,
@@ -125,6 +125,21 @@ REPEATED_IDS_WARNING = (
 # The link note's icon: a neutral Material Symbol shipped inside Streamlit (no ✅, T5.5).
 LINK_NOTE_ICON = ":material/link:"
 PROGRESS_TITLE = "Working on your question…"
+# Invite codes and daily limits (T3.3): fixed messages, never a code, a hash or a count.
+INVITE_GATE = (
+    "This chat needs an invite code. Enter the code you were given to start chatting. The "
+    "Browse and About tabs work without it."
+)
+INVITE_WRONG = "This invite code is not valid. Please check it and try again."
+LIMIT_MESSAGES = {
+    "session": (
+        "You have reached today's limit of questions and decisions for this browser session. "
+        "Please come back tomorrow."
+    ),
+    "code": "Today's limit for this invite code is reached. Please come back tomorrow.",
+    "invalid": "This invite code is no longer valid. Please enter a valid code.",
+    "busy": "The app could not check your invite code just now. Please try again.",
+}
 PROGRESS_DONE = "Done"
 # Shown for any error the runner does not name (T5.4 keeps today's text); never the error's own.
 TURN_FAILED_MESSAGE = "Something went wrong while calling the model service. Please try again."
@@ -744,8 +759,11 @@ class ProgressWriter:
         self.shown.append(label)
 
 
-def _run(step, question: str, settings: Settings) -> None:
+def _run(step, question: str, settings: Settings, reserved: bool = False) -> None:
     """Run a graph step with a live progress box, store its result and redraw the page."""
+    # Every model step passes the invite check here, unless the caller already reserved it.
+    if not reserved and not _reserve_step():
+        return
     try:
         graph = _graph(settings.model, settings.multi_query, settings.rerank)
         with st.status(PROGRESS_TITLE, expanded=True) as status:
@@ -792,6 +810,62 @@ def _run(step, question: str, settings: Settings) -> None:
     st.rerun()
 
 
+def _render_shared_feedback_delete() -> None:
+    """Offer to delete what this session shared as feedback, while it has shared something."""
+    ss = st.session_state
+    if ss.get("shared_feedback") and st.button("🗑️ Delete the questions and answers I shared"):
+        deleted = delete_shared_feedback(ss.feedback_session)
+        ss.shared_feedback = False
+        st.toast(f"Deleted {deleted} shared record(s).")
+
+
+def invite_status() -> str:
+    """Return "active" when no code is required or this session's code is active; else why not."""
+    if not config.INVITE_CODES_REQUIRED:
+        return "active"
+    return access.code_status(st.session_state.get("invite_hash"))
+
+
+def _reserve_step() -> bool:
+    """Count one model step for this session's code, or show the fixed limit message (T3.3)."""
+    if not config.INVITE_CODES_REQUIRED:
+        return True
+    ss = st.session_state
+    try:
+        # Checked before the graph is even built: over a limit, no model call is made.
+        access.reserve_step(ss.get("invite_hash"), ss.setdefault("invite_steps", {}))
+    except access.AccessDenied as exc:
+        if exc.kind == "invalid":
+            ss.pop("invite_hash", None)
+        st.warning(LIMIT_MESSAGES[exc.kind])
+        return False
+    return True
+
+
+def _render_invite_gate(busy_shown: bool = False) -> None:
+    """Ask for an invite code; keep only its hash in the session, never the code itself."""
+    st.info(INVITE_GATE, icon="🔑")
+    with st.form("invite_form", clear_on_submit=True):
+        typed = st.text_input(
+            "Invite code", type="password", max_chars=config.INVITE_CODE_MAX_CHARS
+        )
+        sent = st.form_submit_button("Start chatting")
+    if not sent:
+        return
+    # Streamlit already cuts the widget's value to max_chars on the server; access checks the
+    # length again before hashing, for any caller without the widget (2.9; security review T3.3).
+    try:
+        code_hash = access.accepted_code_hash(typed)
+    except access.AccessDenied as exc:
+        if not busy_shown:  # the same run already said the store is busy (code review T3.3)
+            st.warning(LIMIT_MESSAGES[exc.kind])
+        return
+    if code_hash:
+        st.session_state.invite_hash = code_hash
+        st.rerun()
+    st.warning(INVITE_WRONG)
+
+
 def _thread_waits(settings: Settings) -> bool:
     """Return True unless the conversation is known to wait for no approval any more."""
     try:
@@ -828,6 +902,19 @@ def render_chat(settings: Settings) -> None:
         "🤖 You are chatting with an AI assistant, not a person. Its answers are AI-generated and "
         "can be wrong. Please don't type names, exact ages, health information or contact details."
     )
+    status = invite_status()
+    if status != "active":
+        # No valid code: no conversation, no approval panel and no input box (T3.3). The
+        # retention watch keeps running, so a kept page copy still goes after 2 hours (2.7).
+        if status == "busy":
+            # The store could not be read: say so, rather than let a good code look wrong.
+            st.warning(LIMIT_MESSAGES["busy"])
+        _render_invite_gate(busy_shown=status == "busy")
+        _watch_retention()
+        # Withdrawing consent to shared feedback makes no model call, so it stays offered
+        # behind the gate (legal review T3.3, round 2; GDPR Art. 7(3)).
+        _render_shared_feedback_delete()
+        return
     stale = ss.pop("stale_warning", None)
     if stale:
         st.warning(stale)
@@ -856,11 +943,7 @@ def render_chat(settings: Settings) -> None:
     if ss.pending:
         _render_approval(settings)
 
-    if ss.get("shared_feedback") and st.button("🗑️ Delete the questions and answers I shared"):
-        deleted = delete_shared_feedback(ss.feedback_session)
-        ss.shared_feedback = False
-        st.toast(f"Deleted {deleted} shared record(s).")
-
+    _render_shared_feedback_delete()
     _watch_retention()
     typed = st.chat_input("Ask about events and places for kids…", disabled=bool(ss.pending))
     question = typed or ss.pop("queued_question", None)
@@ -870,6 +953,9 @@ def render_chat(settings: Settings) -> None:
             question = check_input(question)
         except InputRejected as exc:
             st.warning(str(exc))
+            return
+        # Reserved before the question is kept, so a refused step leaves no unanswered question.
+        if not _reserve_step():
             return
         ss.history.append({"role": "user", "content": question})
         _run(
@@ -887,4 +973,5 @@ def render_chat(settings: Settings) -> None:
             ),
             question,
             settings,
+            reserved=True,
         )

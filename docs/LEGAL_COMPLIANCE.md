@@ -205,8 +205,11 @@ The users are parents, but the app handles data about children, who are speciall
   long-term memory (T5.11) keeps each preference `LONG_TERM_MEMORY_RETENTION_DAYS` (30) days
   after it was last saved, deleted by the same cleaner and when the memory is loaded, and
   "Forget everything" deletes all of it at once, together with any file the app could not load
-  and any temporary copy; push subscriptions are deleted after the trip date; logs never contain
-  message content, ages, budgets or keys.
+  and any temporary copy; push subscriptions are deleted after the trip date; an invite code's
+  record (its hash, creation day, and the last day it was used with that day's step count, replaced
+  on its next use on a later day; T3.3) is kept while the code is active and deleted when the owner
+  revokes it, and a browser session's code hash and own count live only in that session's server
+  memory; logs never contain message content, ages, budgets, keys or invite codes.
 - **2.8 Data subject rights.** Parents can delete their data (and export it where stored on the
   server) without contacting support. Long-term memory (T5.11) is listed in the sidebar and deleted
   with "Forget everything", which is offered whenever something is remembered, also while the
@@ -214,7 +217,19 @@ The users are parents, but the app handles data about children, who are speciall
   for approval (the switch is read again at every step). What the parent said earlier stays in
   the current conversation until a new one starts (2.7).
 - **2.9 Security.** Keys only through `config.get_secret()`, never logged or shown; HTTPS only;
-  invite codes and rate limits protect the deployed app. Every length limit on the parent's text
+  invite codes and rate limits protect the deployed app (T3.3, `src/access.py`): the chat runs a
+  model step (a new question or an approval decision) only for a browser session that entered a
+  valid code, and only while the daily limits per code and per session in `src/config.py` allow
+  it, checked before the graph is built; codes are random (128 bits) and stored only as SHA-256
+  hashes, never in plain text, the session keeps only the hash, and no code is logged. Required by
+  default, also locally (`config.INVITE_CODES_REQUIRED`, owner decision 2026-12-15). So that one
+  counted step has a bounded cost, a model message runs at most `config.MAX_TOOL_CALLS_PER_MESSAGE`
+  tool calls (5); the rest are dropped before the approval panel or the tools, so one step makes at
+  most 8 model calls and 40 tool runs within `AGENT_RECURSION_LIMIT` (owner decision
+  2026-12-15, security review T3.3). A per-IP limit
+  is not built in the Streamlit app (behind a proxy it sees only the proxy's address); it belongs
+  to the v2 API (`docs/TARGET_ARCHITECTURE.md` 7.3) and needs the owner's decision and its own
+  register row first. Every length limit on the parent's text
   (question, reject reason, edited values, folded length) is enforced on the server, not only by
   the text box, so the privacy check stays fast.
   In development (T1.7), Claude Code's file tools (Read, Edit, Write, MultiEdit, NotebookEdit, Grep,
@@ -646,7 +661,15 @@ Capstone demo with synthetic data.
       app? Also: the AOMedia patent
       licence in pillow's AVIF module, and Secret Labs' notice in regex, which asks that any other
       use than redistribution under CNRI's licence "please contact" Secret Labs AB.
-- [ ] Invite codes (hashes and counters only) and per-code daily limits.
+- [x] Invite codes (hashes and counters only) and per-code daily limits (T3.3; the owner creates
+      the codes with `python -m scripts.invite_codes create` on the server).
+- [ ] Invite codes before real users (T3.3, legal review): a maximum lifetime for codes, or
+      expiry after a time without use (Art. 5(1)(e)); the legitimate interest and the right to
+      object named in the Datenschutzerklärung (Art. 13(1)(d), 21(4)); whether erasure on request
+      is enough for 2.8 (a parent can show their code to use their rights, Art. 11(2)). Today the
+      owner keeps no list of who received which code, so the hashes are not linked to a person in
+      the app's records (the way a code was handed over may still link it, Recital 26); a list
+      would need its own register entry and a change to the About text.
 - [ ] Web Push: own opt-in screen, minimal payload, subscriptions deleted after the trip date.
 - [ ] Ticketmaster: family events only, drop 18+ events; privacy link in the footer.
 - [ ] Overpass: own or another instance; caching. (Identifying User-Agent with the repository as
@@ -742,7 +765,7 @@ replaced.
 | Long-term memory: liked or avoided place categories and indoor/outdoor (fixed choices only), each with the date it was saved (T5.11) | Tailor suggestions in later conversations | Consent (Art. 6(1)(a)): the sidebar switch, off by default; withdrawn by switching off and "Forget everything" | Local file on the computer that runs the app (`data/memory/`, gitignored); with each question while the switch is on: OpenRouter → model provider | 30 days after it was last saved, or at once with "Forget everything" |
 | Activity history (themes, dates) | Variety nudges | Consent; stays on the device | Phone only | Until the parent deletes it |
 | Push subscription (planned) | Trip notifications | Consent | Server | Until the trip date |
-| Invite code, request counts (planned) | Access control, cost limits | Legitimate interest (Art. 6(1)(f)) | Server | While the code is active |
+| Invite code as a SHA-256 hash (never the code), its creation day, and the last day it was used with that day's number of model steps; each browser session's code hash and own step count for the day (T3.3) | Access control, cost limits | Legitimate interest (Art. 6(1)(f)): protecting the service and its AI budget from misuse | Local file on the server (`data/invites/`, gitignored); the session's count in server memory | The code's record while the code is active, deleted when the owner revokes it; only the count of the last day of use is kept (replaced on the code's next use on a later day); the session's hash and count end with the session |
 
 ## Register: processors and affiliate programmes
 
