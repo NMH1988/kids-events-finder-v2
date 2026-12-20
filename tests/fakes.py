@@ -83,3 +83,14 @@ class StubHelperLLM:
         stub = StubStructured(self.by_schema[schema.__name__])
         self.stubs[schema.__name__] = stub
         return stub
+
+
+def grant_invite() -> str:
+    """Give the current Streamlit session a valid made-up invite code (T3.3); return its hash."""
+    import streamlit as st
+
+    from src import access
+
+    if not access.is_valid(st.session_state.get("invite_hash")):
+        st.session_state.invite_hash = access.hash_code(access.create_code())
+    return st.session_state.invite_hash

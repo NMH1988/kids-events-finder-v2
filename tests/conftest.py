@@ -32,6 +32,12 @@ def _memory_in_tmp(monkeypatch, tmp_path):
     monkeypatch.setattr(config, "MEMORY_FILE", tmp_path / "memory" / "preferences.json")
 
 
+@pytest.fixture(autouse=True)
+def _invites_in_tmp(monkeypatch, tmp_path):
+    """Keep every test's invite codes in its own temporary file, never in data/invites/."""
+    monkeypatch.setattr(config, "INVITE_CODES_FILE", tmp_path / "invites" / "codes.json")
+
+
 class FakeResponse:
     """A minimal requests.Response stand-in with a JSON body."""
 
