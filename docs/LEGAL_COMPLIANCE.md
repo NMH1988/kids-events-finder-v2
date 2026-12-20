@@ -263,13 +263,13 @@ The users are parents, but the app handles data about children, who are speciall
   Claude Code naming the agent in each call. Token stores (`.git-credentials`,
   `.config/git/credentials`, `.config/gh/`, `GitHub CLI/`, `.ssh/`, `.netrc`, `_netrc`,
   `.git/config*`, `.git/modules/`, Claude Code's own `.claude.json`, `.credentials.json` and
-  `.claude/settings.local.json`) are on the never-open list for the file tools and the shell. The file tools
-  cannot edit `.claude/settings*.json`, `.claude/hooks/`, a `.git` file or anything inside a
-  `.git/` folder or a file named like a `python` interpreter, so they cannot switch the block
-  off; in the shell, a command that names the settings, the hook, `.git/hooks` or `.git/config`
-  and could write them is refused, as a tripwire only (the reviewers' allowlist runs no program
-  that writes a project file; git's fetch writes its own object store and refs, the tools their
-  caches, and pytest runs the checked-out code, see Not covered).
+  `.claude/settings.local.json`) are on the never-open list for the file tools and the shell.
+  The file tools cannot edit `.claude/settings*.json`, `.claude/hooks/`, a `.git` file or
+  anything inside a `.git/` folder or a file named like a `python` interpreter, so they cannot
+  switch the block off; in the shell, a command that names the settings, the hook, `.git/hooks`
+  or `.git/config` and could write them is refused, as a tripwire only (the reviewers'
+  allowlist runs no program that writes a project file; git's fetch writes its own object store
+  and refs, the tools their caches, and pytest runs the checked-out code, see Not covered).
   The owner changes them by hand. A shell command over 16,000 characters (the text of a data
   heredoc not counted) and a search pattern beyond the hook's limits are refused, and the hook
   judges each call in a child process that it stops after 5 s, refusing the call, so no input
@@ -280,17 +280,27 @@ The users are parents, but the app handles data about children, who are speciall
   folder moved by `GH_CONFIG_DIR` or `XDG_CONFIG_HOME` and a token held in the Windows Credential
   Manager; token stores outside the list above, among them a backup or sibling copy of Claude
   Code's `.claude.json` or `.credentials.json` (`.claude.json.backup`), which the Read tool opens
-  because those names are matched exactly (owner decision 2026-12-20); a key in a posted body without a known prefix,
-  with fewer than 20 token characters after it or broken by another character; a Grep glob the
+  because those names are matched exactly (owner decision 2026-12-20);
+  `.claude/settings.local.json` for Grep and Glob: the hook's search check does not refuse the
+  `.claude` folder as it refuses `.streamlit` and `.git`, so a search of `.claude` with no glob,
+  or with a glob such as `settings.*`, has only the deny rule in its way, and the file is not in
+  the project's `.gitignore` (code-reviewer round 4 of T1.14); a reviewer's `git grep` operand
+  that names a revision (a branch, `refs/stash` or a commit id) where a path is expected, and
+  `git show` of an object id, which print a tree or blob holding a git-ignored file if one was
+  ever stashed with `git stash -a` or added and then unstaged (no allowed command lists such ids;
+  security-reviewer round 5 of T1.14, Low); for both, the fix by the owner's hand follows in
+  T1.15 (owner decision 2026-12-20); the invite-code store `data/invites/` (T3.3), which is on
+  no never-open list until T1.15; a key in a posted body without a known prefix, with fewer than
+  20 token characters after it or broken by another character; a Grep glob the
   tool splits in a way the hook does not (Q5 of T1.14); search patterns with a backslash, a `..`
   inside braces, a drive-relative form, or a literal folder after a wildcard that leads to a copy
   of a key file deeper in the tree; the main session's and other agents' shell, which stays a
   tripwire (a wildcard or a variable there can still reach the token stores) and the main
   session's own posts (a key in a body it posts is not checked); a `python` placed on the
-  `PATH` (the hook runs with the first one, as `python -I -S`); blank and control characters that PowerShell reads differently from the hook;
-  and the reliance on Claude Code naming the agent. The settings also make Claude Code refuse the
-  call when the hook fails or runs past its 10 s timeout (tried live with stand-in hooks on
-  2026-12-15).
+  `PATH` (the hook runs with the first one, as `python -I -S`); blank and control characters
+  that PowerShell reads differently from the hook; and the reliance on Claude Code naming the
+  agent. The settings also make Claude Code refuse the call when the hook fails or runs past its
+  10 s timeout (tried live with stand-in hooks on 2026-12-15).
 - **2.10 No tracing, quiet logs.** No LangSmith or other third-party tracing, observability or
   error-reporting service (they would receive messages, age groups and trip settings): the tracing
   switches in `config.TRACING_ENV_OFF` are forced off in `src/llm.py`. Libraries that log request
