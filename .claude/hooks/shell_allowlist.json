@@ -432,6 +432,7 @@
       "words": [
         ".venv/Scripts/ruff.exe",
         "check",
+        "--no-fix",
         "."
       ],
       "agents": [

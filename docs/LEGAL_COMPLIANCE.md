@@ -247,7 +247,8 @@ The users are parents, but the app handles data about children, who are speciall
   a script cannot avoid it. The legal reviewer's web allowlist binds its WebFetch. Both rely on
   Claude Code naming the agent in each call. Token stores (`.git-credentials`,
   `.config/git/credentials`, `.config/gh/`, `GitHub CLI/`, `.ssh/`, `.netrc`, `_netrc`,
-  `.git/config`) are on the never-open list for the file tools and the shell. The file tools
+  `.git/config*`, `.git/modules/`, Claude Code's own `.claude.json`, `.credentials.json` and
+  `.claude/settings.local.json`) are on the never-open list for the file tools and the shell. The file tools
   cannot edit `.claude/settings*.json`, `.claude/hooks/`, a `.git` file or anything inside a
   `.git/` folder or a file named like a `python` interpreter, so they cannot switch the block
   off; in the shell, a command that names the settings, the hook, `.git/hooks` or `.git/config`

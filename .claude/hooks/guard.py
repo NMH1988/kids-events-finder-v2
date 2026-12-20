@@ -42,7 +42,17 @@ SEARCH_TOOLS = {"Grep", "Glob"}
 SHELL_TOOLS = {"Bash", "PowerShell"}
 STORED_DATA = ("feedback", "eval_runs", "memory")
 # Where git, the GitHub CLI and SSH keep tokens and keys (T1.14, owner decision Q2), lower case.
-TOKEN_STORE_NAMES = frozenset({".git-credentials", ".netrc", "_netrc", ".ssh", "github cli"})
+TOKEN_STORE_NAMES = frozenset(
+    {
+        ".git-credentials",
+        ".netrc",
+        "_netrc",
+        ".ssh",
+        "github cli",
+        ".claude.json",
+        ".credentials.json",
+    }
+)
 TOKEN_STORE_LABEL = "a git, GitHub CLI or SSH credential store"
 GIT_CONFIG_LABEL = "git's own configuration, where a remote URL may hold a token"
 
@@ -95,7 +105,9 @@ NAMED_PATHS = [
     (re.compile(_EDGE + r"\.ssh(?![a-z0-9_.-])"), TOKEN_STORE_LABEL),
     (re.compile(r"\.config/(?:gh(?![a-z0-9_.-])|git/credentials)"), TOKEN_STORE_LABEL),
     (re.compile(_EDGE + r"github cli(?![a-z0-9_.-])"), TOKEN_STORE_LABEL),
-    (re.compile(_EDGE + r"\.git/config(?![a-z0-9_.-])"), GIT_CONFIG_LABEL),
+    (re.compile(_EDGE + r"\.git/(?:config|modules)"), GIT_CONFIG_LABEL),
+    (re.compile(_EDGE + r"\.(?:claude|credentials)\.json"), TOKEN_STORE_LABEL),
+    (re.compile(_EDGE + r"\.claude/settings\.local\.json"), TOKEN_STORE_LABEL),
 ]
 GLOB_EXTRA = [
     (re.compile(_EDGE + r"chroma(?![a-z0-9_-])"), "chroma/"),
@@ -310,8 +322,14 @@ def never_open(parts: list[str], home_parts: list[str]) -> str | None:
             following == "gh" or (following == "git" and parts[i + 2 : i + 3] == ["credentials"])
         ):
             return TOKEN_STORE_LABEL
-        if part == ".git" and following == "config":
+        if (
+            part == ".git"
+            and following
+            and (following.startswith("config") or following == "modules")
+        ):
             return GIT_CONFIG_LABEL
+        if part == ".claude" and following == "settings.local.json":
+            return TOKEN_STORE_LABEL
     home_streamlit = [*home_parts, ".streamlit"]
     if parts[: len(home_streamlit)] == home_streamlit:
         return "~/.streamlit/"
@@ -621,7 +639,7 @@ PLAIN_CHARACTERS = frozenset(
 )
 TOKEN_CHARACTERS = frozenset("abcdefghijklmnopqrstuvwxyz0123456789_-")
 # A key prefix counts only when this many token characters follow it (owner decision Q6).
-KEY_PREFIXES = ("sk-or-", "ghp_", "gho_", "ghs_", "ghu_", "ghr_", "github_pat_")
+KEY_PREFIXES = ("sk-or-", "sk-ant-", "ghp_", "gho_", "ghs_", "ghu_", "ghr_", "github_pat_")
 KEY_TAIL = 20
 COMMIT_NAMES = frozenset({"HEAD", "FETCH_HEAD", "main", "origin/main"})
 COMMIT_HEX = re.compile(r"[0-9a-f]{7,40}")

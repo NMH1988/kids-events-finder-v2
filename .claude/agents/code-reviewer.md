@@ -89,7 +89,7 @@ Read the real files first: the names below are those of T6.1 and later slices, a
 Run these with the project's virtual environment and include the result (trim long output to the relevant lines):
 
 ```
-.venv/Scripts/ruff.exe check .
+.venv/Scripts/ruff.exe check --no-fix .
 .venv/Scripts/ruff.exe format --check .
 .venv/Scripts/python.exe -m pytest -q --disable-warnings -p no:cacheprovider
 ```

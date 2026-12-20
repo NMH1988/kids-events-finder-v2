@@ -36,6 +36,11 @@ NEVER_OPEN = [
     ".netrc",
     "_netrc",
     ".git/config",
+    ".git/config.worktree",
+    ".git/modules/**",
+    ".claude.json",
+    ".credentials.json",
+    ".claude/settings.local.json",
 ]
 DENY_RULES = [
     f"{tool}({path if path.startswith('~') else '//**/' + path})"
@@ -396,10 +401,8 @@ GUARD_PATHS = [
     "{home}/bin/python",
     "{home}/bin/python.exe",
     ".claude/settings.json",
-    ".claude/settings.local.json",
     ".claude/hooks/guard.py",
     ".claude/hooks/other.py",
-    "{sibling}/.claude/settings.local.json",
     "~/.claude/settings.json",
 ]
 
@@ -815,7 +818,7 @@ ALLOWED = [
     ("git grep -n -i -E 'requests\\.(get|post)' -- src/ scripts/", NOT_CODE),
     ("git check-ignore .env data/feedback/", ("legal-reviewer",)),
     ("git check-ignore -v .streamlit/secrets.toml", ("legal-reviewer",)),
-    (".venv/Scripts/ruff.exe check .", ("code-reviewer",)),
+    (".venv/Scripts/ruff.exe check --no-fix .", ("code-reviewer",)),
     (".venv/Scripts/ruff.exe format --check .", ("code-reviewer",)),
 ]
 ALLOWED_PAIRS = [(agent, command) for command, agents in ALLOWED for agent in agents]
@@ -1045,6 +1048,7 @@ UNSAFE_OPTIONS = [
     ".venv/Scripts/python.exe -m pytest -p no:cacheprovider",
     ".venv/Scripts/python.exe -m pytest -q -p no:cacheprovider",
     ".venv/Scripts/ruff.exe check --fix .",
+    ".venv/Scripts/ruff.exe check .",
     ".venv/Scripts/ruff.exe check src/",
     ".venv/Scripts/ruff.exe format .",
     ".venv/Scripts/ruff.exe format --check --diff .",
@@ -1697,7 +1701,7 @@ def test_the_allowlist_names_no_program_that_writes_a_file_or_runs_another():
 def test_the_allowlist_has_the_listed_entries_and_agents():
     """The lists: ruff only for the code reviewer; grep, ls-files, check-ignore as documented."""
     by_words = {" ".join(entry["words"]): set(entry["agents"]) for entry in allowlist()["commands"]}
-    assert by_words[".venv/Scripts/ruff.exe check ."] == {"code-reviewer"}
+    assert by_words[".venv/Scripts/ruff.exe check --no-fix ."] == {"code-reviewer"}
     assert by_words[".venv/Scripts/ruff.exe format --check ."] == {"code-reviewer"}
     assert by_words["git check-ignore"] == {"legal-reviewer"}
     assert by_words["git grep"] == set(NOT_CODE)
@@ -2443,3 +2447,47 @@ def test_a_control_character_in_a_posting_heredoc_is_refused(agent, control):
     """A control character could make the shell see another closing line than the hook does."""
     assert shell(post(agent), agent) is None
     assert shell(post(agent, body=f"line one\n{control}\nline two"), agent) == not_listed(agent)
+
+
+# ---- security review of PR #38 ---------------------------------------------------------------
+
+NEW_TOKEN_FILES = [
+    "{home}/.claude/.credentials.json",
+    "{home}/.claude.json",
+    ".claude/settings.local.json",
+    ".git/config.worktree",
+    ".git/modules/x/config",
+]
+
+
+@pytest.mark.parametrize("template", NEW_TOKEN_FILES)
+@pytest.mark.parametrize("tool", ["Read", "Edit"])
+def test_the_tools_own_token_files_and_git_config_variants_are_never_open(template, tool):
+    """Claude Code's credentials, its local settings and every git config file are refused."""
+    path = template.format(home=POSIX["home"])
+    field = "file_path"
+    assert verdict(tool, {field: path}, POSIX) is not None
+
+
+@pytest.mark.parametrize("agent", REVIEWERS)
+def test_a_posted_anthropic_key_prefix_with_a_tail_is_refused(agent):
+    """The Anthropic key prefix counts like the others, built at run time."""
+    prefix = "sk-" + "ant-"
+    body = "key: " + prefix + "aB3_-" * 4
+    assert shell(post(agent, body=body), agent) is not None
+    assert shell(post(agent, body="the prefix " + prefix + " alone"), agent) is None
+
+
+@pytest.mark.parametrize("agent", REVIEWERS)
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git log --forma''t='%h'",
+        "git log ''--format='%h'",
+        "git log --format=''x",
+        "git log --date=''iso",
+    ],
+)
+def test_empty_quote_shapes_do_not_make_a_plain_option(agent, command):
+    """An empty quote inside an option name or value is refused."""
+    assert shell(command, agent) == not_listed(agent)
