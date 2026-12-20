@@ -159,6 +159,9 @@ def test_streamed_bodies_over_the_limit_get_413_on_a_model_endpoint():
 
 def test_the_response_holds_no_key_or_key_url(client, monkeypatch):
     """Nothing key-shaped or a URL with a key parameter is in the reply, even with keys set."""
+    # Keys set where the app would read them: the endpoint must still not reach them.
+    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-test-not-a-real-key-123456")
+    monkeypatch.setenv("TICKETMASTER_API_KEY", "sk-test-not-a-real-key-123456")
     monkeypatch.setattr(config, "get_secret", lambda name: "sk-test-not-a-real-key-123456")
     text = client.get("/api/v1/meta").text
     assert not KEY_SHAPED.search(text)
@@ -182,6 +185,75 @@ def test_internal_errors_reply_with_a_fixed_message_and_log_only_the_type(monkey
     assert "api_error type=RuntimeError" in caplog.text
     assert "secret detail" not in caplog.text
     assert "apikey" not in caplog.text
+    assert all(record.exc_info is None for record in caplog.records)
+
+
+def _failing_lifespan_app():
+    """Return an app whose startup fails with a message that must not be logged."""
+    from contextlib import asynccontextmanager
+
+    from fastapi import FastAPI
+
+    from api.app.security.requests import QuietErrors
+
+    @asynccontextmanager
+    async def lifespan(app):
+        """Fail at startup."""
+        raise RuntimeError("secret detail https://example.test/?apikey=x")
+        yield  # pragma: no cover
+
+    app = FastAPI(lifespan=lifespan)
+    app.add_middleware(QuietErrors)
+    return app
+
+
+def test_a_failed_startup_is_reported_without_its_traceback(caplog):
+    """A lifespan error reaches uvicorn as a failure with an empty message; the log has its type."""
+    import asyncio
+
+    sent = []
+
+    async def receive():
+        """Ask for startup."""
+        return {"type": "lifespan.startup"}
+
+    async def send(message):
+        """Keep what the app sends."""
+        sent.append(message)
+
+    caplog.set_level("DEBUG")
+    scope = {"type": "lifespan", "asgi": {"version": "3.0"}, "state": {}}
+    asyncio.run(_failing_lifespan_app()(scope, receive, send))
+    assert sent == [{"type": "lifespan.startup.failed", "message": ""}]
+    assert "api_lifespan_error phase=startup type=RuntimeError" in caplog.text
+    assert "secret detail" not in caplog.text
+    assert all(record.exc_info is None for record in caplog.records)
+
+
+def test_a_failed_error_reply_is_logged_by_type_only(caplog):
+    """If even the fixed 500 cannot be sent, nothing is raised on and no message is logged."""
+    import asyncio
+
+    from api.app.security.requests import QuietErrors
+
+    async def broken(scope, receive, send):
+        """Fail with a message that must not be logged."""
+        raise RuntimeError("secret detail https://example.test/?apikey=x")
+
+    async def receive():
+        """Return an empty request body."""
+        return {"type": "http.request", "body": b""}
+
+    async def failing_send(message):
+        """Fail like a closed connection."""
+        raise OSError("closed")
+
+    caplog.set_level("DEBUG")
+    scope = {"type": "http", "method": "GET", "path": "/", "headers": []}
+    asyncio.run(QuietErrors(broken)(scope, receive, failing_send))
+    assert "api_error type=RuntimeError" in caplog.text
+    assert "api_error_reply_failed type=OSError" in caplog.text
+    assert "secret detail" not in caplog.text
     assert all(record.exc_info is None for record in caplog.records)
 
 

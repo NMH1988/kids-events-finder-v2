@@ -54,9 +54,13 @@ def problems(entries: list[dict], today: datetime.date, version_of=installed_ver
         if installed != entry["version"]:
             found.append(f"{name}: exception is for {entry['version']}, installed is {installed}")
         review_by = datetime.date.fromisoformat(entry["review_by"])
+        decided_on = datetime.date.fromisoformat(entry["decided_on"])
         if review_by < today:
             found.append(f"{name}: review date {entry['review_by']} has passed")
-        if (review_by - datetime.date.fromisoformat(entry["decided_on"])).days > MAX_REVIEW_DAYS:
+        if decided_on > today:
+            # A future decision date would move the 92-day window as far out as it names.
+            found.append(f"{name}: decision date {entry['decided_on']} lies in the future")
+        if (review_by - decided_on).days > MAX_REVIEW_DAYS:
             found.append(f"{name}: review date over {MAX_REVIEW_DAYS} days after the decision")
     return found
 

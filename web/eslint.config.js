@@ -20,6 +20,19 @@ export default tseslint.config(
           selector: "AssignmentExpression[left.computed=true][left.property.value=/^(inner|outer)HTML$/]",
           message: "No innerHTML or outerHTML.",
         },
+        {
+          selector: "AssignmentExpression[left.computed=true][left.property.quasis.0.value.raw=/^(inner|outer)HTML$/]",
+          message: "No innerHTML or outerHTML.",
+        },
+        {
+          selector:
+            "CallExpression[callee.object.name='Object'][callee.property.name='assign'] Property[key.name=/^(innerHTML|outerHTML|srcdoc|srcDoc)$/]",
+          message: "No HTML properties through Object.assign.",
+        },
+        {
+          selector: "CallExpression[callee.property.name=/^setAttribute(NS)?$/] > Literal[value=/^srcdoc$/i]",
+          message: "No srcdoc.",
+        },
         { selector: "AssignmentExpression[left.property.name=/^src[dD]oc$/]", message: "No srcdoc." },
         { selector: "JSXAttribute[name.name=/^src[dD]oc$/]", message: "No srcdoc." },
         {
@@ -27,11 +40,13 @@ export default tseslint.config(
           message: "No raw HTML.",
         },
         {
-          selector: "CallExpression[callee.property.name=/^(insertAdjacentHTML|createContextualFragment|setHTMLUnsafe)$/]",
+          selector:
+            "CallExpression[callee.property.name=/^(insertAdjacentHTML|createContextualFragment|setHTMLUnsafe|parseHTMLUnsafe|parseFromString)$/]",
           message: "No HTML from a string.",
         },
         {
-          selector: "CallExpression[callee.object.name='document'][callee.property.name=/^(write|writeln)$/]",
+          selector:
+            "CallExpression[callee.property.name=/^(write|writeln)$/]:matches([callee.object.name='document'], [callee.object.property.name='document'])",
           message: "No document.write.",
         },
       ],

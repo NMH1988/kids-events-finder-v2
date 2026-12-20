@@ -99,7 +99,7 @@
       "source": "classifier",
       "decision": "allowed",
       "decided_on": "2026-12-15",
-      "reason": "Declared only by the free-text classifier 'MIT License', which names MIT (on 6.4's list) without an SPDX expression; used in tests only. Owner decision 2026-12-15 (T6.1)."
+      "reason": "Declared only by the free-text classifier 'MIT License', which names MIT (on 6.4's list) without an SPDX expression; a runtime dependency through chromadb and rich, also pinned in the dev extra for the tests. Owner decision 2026-12-15 (T6.1)."
     },
     {
       "ecosystem": "python",

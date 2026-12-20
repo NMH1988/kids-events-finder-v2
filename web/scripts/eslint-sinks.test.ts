@@ -24,10 +24,16 @@ describe("raw HTML sinks", () => {
     'createElement("div", { dangerouslySetInnerHTML: { __html: s } });',
     "const x = <div dangerouslySetInnerHTML={{ __html: s }} />;",
     "const y = <iframe srcDoc={s} />;",
+    "el[`innerHTML`] = s;",
+    "Object.assign(el, { innerHTML: s });",
+    'el.setAttribute("srcdoc", s);',
+    "window.document.write(s);",
+    "Document.parseHTMLUnsafe(s);",
+    'new DOMParser().parseFromString(s, "text/html");',
   ];
   for (const code of planted) {
     it(`refuses ${code}`, async () => {
-      expect(await sinkErrors(`declare const el: any, frame: any, range: any, s: string, createElement: any;\n${code}\n`)).not.toEqual([]);
+      expect(await sinkErrors(`declare const el: any, frame: any, range: any, s: string, createElement: any, Document: any;\n${code}\n`)).not.toEqual([]);
     });
   }
 

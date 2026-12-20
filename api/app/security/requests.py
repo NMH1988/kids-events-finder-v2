@@ -88,6 +88,9 @@ class QuietErrors:
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         """Run the app; on an error, log its type, reply 500 if nothing was sent, never re-raise."""
+        if scope["type"] == "lifespan":
+            await self._lifespan(scope, receive, send)
+            return
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
@@ -106,4 +109,31 @@ class QuietErrors:
             # Only the type: the message or traceback could hold a URL with a key (rule 2).
             logger.error("api_error type=%s", type(exc).__name__)
             if not started:
-                await _send_json(send, 500, b'{"detail":"internal_error"}')
+                try:
+                    await _send_json(send, 500, b'{"detail":"internal_error"}')
+                except Exception as reply_exc:  # noqa: BLE001 - its context is the first error
+                    logger.error("api_error_reply_failed type=%s", type(reply_exc).__name__)
+
+    async def _lifespan(self, scope: Scope, receive: Receive, send: Send) -> None:
+        """Run startup and shutdown; a failure is reported by type only, without its traceback."""
+        phase = "startup"
+        failed_sent = False
+
+        async def quiet_send(message: Message) -> None:
+            """Pass lifespan messages on, but a failure without Starlette's traceback text."""
+            nonlocal phase, failed_sent
+            kind = message["type"]
+            if kind == "lifespan.startup.complete":
+                phase = "shutdown"
+            if kind.endswith(".failed"):
+                failed_sent = True
+                message = {"type": kind, "message": ""}
+            await send(message)
+
+        try:
+            await self.app(scope, receive, quiet_send)
+        except Exception as exc:  # noqa: BLE001 - uvicorn would log it with its traceback
+            logger.error("api_lifespan_error phase=%s type=%s", phase, type(exc).__name__)
+            if not failed_sent:
+                # uvicorn stops on a failed startup and logs nothing more for an empty message.
+                await send({"type": f"lifespan.{phase}.failed", "message": ""})

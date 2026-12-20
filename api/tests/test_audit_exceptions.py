@@ -96,3 +96,9 @@ def test_an_empty_list_prints_nothing(monkeypatch, capsys):
     monkeypatch.setattr(ae, "load", lambda: [])
     assert ae.main() == 0
     assert capsys.readouterr().out == ""
+
+
+def test_a_decision_date_in_the_future_fails():
+    """A future decided_on cannot stretch the review window past MAX_REVIEW_DAYS from today."""
+    late = entry(decided_on="2099-01-01", review_by="2099-03-01")
+    assert any("future" in line for line in ae.problems([late], TODAY, installed()))
