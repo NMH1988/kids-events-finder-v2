@@ -30,3 +30,9 @@ def _no_network_no_keys(monkeypatch):
 def _memory_in_tmp(monkeypatch, tmp_path):
     """Keep every test's long-term memory in its own temporary file, never in data/memory/."""
     monkeypatch.setattr(config, "MEMORY_FILE", tmp_path / "memory" / "preferences.json")
+
+
+@pytest.fixture(autouse=True)
+def _invites_in_tmp(monkeypatch, tmp_path):
+    """Keep every test's invite codes in its own temporary file, never in data/invites/."""
+    monkeypatch.setattr(config, "INVITE_CODES_FILE", tmp_path / "invites" / "codes.json")

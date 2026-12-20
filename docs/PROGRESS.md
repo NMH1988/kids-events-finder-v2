@@ -25,6 +25,7 @@ Keep the entry short and record what the code does not say: decisions, gotchas, 
 ## Entries
 
 - [2026-12-15 · T6.1 v2 skeleton: FastAPI meta endpoint, TanStack Start notice page, Caddy headers, CI · PR pending (refs #1)](progress/2026-12-15-T6.1-2.md)
+- [2026-12-15 · T3.3 Invite codes and rate limits · PR #22 (closes #21)](progress/2026-12-15-T3.3.md)
 - [2026-12-16 · T6.3 Python lock file: ticket and criteria · PR #37 (refs #36)](progress/2026-12-16-T6.3.md)
 - [2026-12-15 · T1.7 Enforce the reviewers' never-open and allowlist rules with deny rules and hooks · PR #11 (closes #9)](progress/2026-12-15-T1.7.md)
 - [2026-12-15 · T1.11 CI jobs and PR link check, T1.12 path-scoped rules, T1.13 app-tester: tickets and criteria · PR #26 (refs #23, #24, #25)](progress/2026-12-15-T1.11.md)

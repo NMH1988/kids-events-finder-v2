@@ -468,9 +468,11 @@ def test_every_currency_spelling_gets_the_warning(text):
 def _chat_page():
     """Render the chat with a fake key, so the input box is shown without any model."""
     from src import config
+    from tests.fakes import grant_invite
     from views.chat import render_chat
     from views.sidebar import Settings
 
+    grant_invite()  # T3.3: the chat runs steps only for a session with a code
     original = config.get_api_key
     config.get_api_key = lambda: "test-key"
     try:
@@ -601,6 +603,7 @@ def _run_page(kind: str):
     from streamlit.runtime.scriptrunner_utils.exceptions import StopException
 
     from src.agent.runner import NO_ANSWER_MESSAGE, STEP_LIMIT_MESSAGE, TurnResult, TurnStopped
+    from tests.fakes import grant_invite
     from views import chat
     from views.sidebar import Settings
 
@@ -615,6 +618,7 @@ def _run_page(kind: str):
         "other_on_resume_waiting": RuntimeError("ERROR-TEXT-MARKER-7c2"),
         "other_on_resume_unknown": RuntimeError("ERROR-TEXT-MARKER-7c2"),
     }
+    grant_invite()  # T3.3: the chat runs steps only for a session with a code
     ss = st.session_state
     ss.history, ss.pending, ss.reruns = [], None, 0
     ss.thread_id = "t54-page"
@@ -727,9 +731,11 @@ def _approval_page():
     import streamlit as st
 
     from src.agent.runner import TurnResult
+    from tests.fakes import grant_invite
     from views import chat
     from views.sidebar import Settings
 
+    grant_invite()  # T3.3: the chat runs steps only for a session with a code
     ss = st.session_state
     ss.setdefault("thread_id", "t-panel")
     ids = ss.get("panel_ids", ["w1"])
@@ -760,9 +766,11 @@ def _memory_approval_page(memory_on: bool = True):
     import streamlit as st
 
     from src.agent.runner import TurnResult
+    from tests.fakes import grant_invite
     from views import chat
     from views.sidebar import Settings
 
+    grant_invite()  # T3.3: the chat runs steps only for a session with a code
     ss = st.session_state
     ss.setdefault("thread_id", "t-memory")
     ss.setdefault("history", [])
@@ -956,9 +964,11 @@ def _stale_run_page(current_status: str | None):
     import streamlit as st
 
     from src.agent.runner import StaleDecision, TurnResult
+    from tests.fakes import grant_invite
     from views import chat
     from views.sidebar import Settings
 
+    grant_invite()  # T3.3: the chat runs steps only for a session with a code
     ss = st.session_state
     ss.history, ss.reruns = [], 0
     ss.pending = {"result": TurnResult(status="needs_approval"), "question": "weather?"}
@@ -1062,9 +1072,11 @@ def _form_page():
     import streamlit as st
 
     from src.agent.runner import TurnResult
+    from tests.fakes import grant_invite
     from views import chat
     from views.sidebar import Settings
 
+    grant_invite()  # T3.3: the chat runs steps only for a session with a code
     ss = st.session_state
     ss.setdefault("thread_id", "t-form")
     ss.setdefault("sent", None)
@@ -1630,6 +1642,243 @@ def test_a_saved_preference_is_shown_under_the_answer():
     assert "sidebar" in notes[0]
 
 
+def _gate_page(with_code: bool = False):
+    """Render the chat with a fake key and a graph that records every build (T3.3)."""
+    import streamlit as st
+
+    from src import config
+    from tests.fakes import grant_invite
+    from views import chat
+    from views.sidebar import Settings
+
+    ss = st.session_state
+    ss.setdefault("graph_builds", 0)
+    ss.setdefault("retention_watches", 0)
+    if with_code:
+        grant_invite()
+
+    def watch():
+        """Count that the retention watch was registered on this run."""
+        ss.retention_watches += 1
+
+    def delete_shared(session_id):
+        """Record the deletion instead of touching a feedback file."""
+        ss.deleted_for = session_id
+        return 1
+
+    def fake_graph(*args):
+        """Count a graph build, the step right before any model call, and refuse to go on."""
+        ss.graph_builds += 1
+        raise RuntimeError("a test graph")
+
+    original_key, original_graph = config.get_api_key, chat._graph
+    original_watch, original_delete = chat._watch_retention, chat.delete_shared_feedback
+    config.get_api_key = lambda: "test-key"
+    chat._graph, chat._watch_retention = fake_graph, watch
+    chat.delete_shared_feedback = delete_shared
+    try:
+        chat.render_chat(
+            Settings(
+                country="DE",
+                city="Berlin",
+                model="openai/gpt-5-mini",
+                multi_query=False,
+                rerank=False,
+                auto_approve=False,
+            )
+        )
+    finally:
+        config.get_api_key, chat._graph = original_key, original_graph
+        chat._watch_retention, chat.delete_shared_feedback = original_watch, original_delete
+
+
+def test_without_a_code_the_chat_makes_no_model_call():
+    """T3.3 criterion 3: no code, no input box; a queued question builds no graph."""
+    from views.chat import INVITE_GATE
+
+    at = AppTest.from_function(_gate_page, default_timeout=30).run()
+    assert not at.exception
+    assert not at.chat_input
+    assert INVITE_GATE in [i.value for i in at.info], [i.value for i in at.info]
+    at.session_state["queued_question"] = "Zoo in Berlin?"
+    at.run()
+    assert at.session_state["graph_builds"] == 0
+    assert "history" not in at.session_state or at.session_state["history"] == []
+
+
+def test_a_wrong_code_is_refused():
+    """A made-up code shows the fixed warning and keeps the chat closed."""
+    from src import access
+    from views.chat import INVITE_WRONG
+
+    access.create_code()
+    at = AppTest.from_function(_gate_page, default_timeout=30).run()
+    at.text_input[0].input("made-up-code")
+    at.button[0].click().run()
+    assert any(w.value == INVITE_WRONG for w in at.warning)
+    assert "invite_hash" not in at.session_state
+    assert not at.chat_input
+
+
+def test_a_valid_code_opens_the_chat_and_only_its_hash_is_kept():
+    """T3.3 criterion 1: after a valid code the session holds its hash, never the code."""
+    from src import access
+
+    code = access.create_code()
+    at = AppTest.from_function(_gate_page, default_timeout=30).run()
+    at.text_input[0].input(f" {code} ")
+    at.button[0].click().run()
+    assert not at.exception
+    assert at.session_state["invite_hash"] == access.hash_code(code)
+    assert code not in repr(at.session_state.to_dict())
+    assert at.chat_input  # the input box is open now
+
+
+def test_a_revoked_code_closes_the_chat_again():
+    """When the owner revokes the code, the session's next page shows the code form."""
+    from src import access
+
+    code = access.create_code()
+    at = AppTest.from_function(_gate_page, default_timeout=30).run()
+    at.text_input[0].input(code)
+    at.button[0].click().run()
+    assert at.chat_input
+    access.revoke(access.hash_code(code)[:12])
+    at.run()
+    assert not at.chat_input
+
+
+def _limited_run_page(times: int, with_code: bool = True):
+    """Call the chat's _run several times with a step that records each call (T3.3)."""
+    import streamlit as st
+
+    from src.agent.runner import TurnResult
+    from tests.fakes import grant_invite
+    from views import chat
+    from views.sidebar import Settings
+
+    if with_code:
+        grant_invite()
+    ss = st.session_state
+    ss.history, ss.pending, ss.steps = [], None, 0
+
+    def step(graph, progress):
+        """Count the model step and finish at once."""
+        ss.steps += 1
+        return TurnResult(status="done", answer="Fine.")
+
+    settings = Settings(
+        country="DE",
+        city="Berlin",
+        model="openai/gpt-5-mini",
+        auto_approve=False,
+        multi_query=False,
+        rerank=False,
+    )
+    original_graph, original_rerun = chat._graph, chat.st.rerun
+    chat._graph = lambda *args: "fake-graph"
+    chat.st.rerun = lambda *args, **kwargs: None
+    try:
+        for _ in range(times):
+            chat._run(step, "zoo?", settings)
+    finally:
+        chat._graph, chat.st.rerun = original_graph, original_rerun
+
+
+@pytest.mark.parametrize(
+    ("setting", "kind"),
+    [("INVITE_DAILY_LIMIT_PER_SESSION", "session"), ("INVITE_DAILY_LIMIT_PER_CODE", "code")],
+)
+def test_over_a_daily_limit_no_model_step_runs(monkeypatch, setting, kind):
+    """T3.3 criterion 2: past either limit the step is not run and the fixed message shows."""
+    from src import config
+    from views.chat import LIMIT_MESSAGES
+
+    monkeypatch.setattr(config, setting, 2)
+    at = AppTest.from_function(_limited_run_page, args=(3,), default_timeout=30).run()
+    assert not at.exception
+    assert at.session_state["steps"] == 2
+    assert [w.value for w in at.warning] == [LIMIT_MESSAGES[kind]]
+
+
+def test_without_a_code_run_refuses_the_step():
+    """T3.3 criterion 3: _run, the one path to the model, refuses a session without a code."""
+    from views.chat import LIMIT_MESSAGES
+
+    at = AppTest.from_function(_limited_run_page, args=(1, False), default_timeout=30).run()
+    assert not at.exception
+    assert at.session_state["steps"] == 0
+    assert [w.value for w in at.warning] == [LIMIT_MESSAGES["invalid"]]
+
+
+def test_codes_off_lets_the_chat_run(monkeypatch):
+    """The rollback setting (INVITE_CODES_REQUIRED = False) opens the chat without a code."""
+    from src import config
+
+    monkeypatch.setattr(config, "INVITE_CODES_REQUIRED", False)
+    at = AppTest.from_function(_gate_page, default_timeout=30).run()
+    assert at.chat_input
+
+
+def test_about_explains_invite_codes_only_while_they_are_required(monkeypatch):
+    """The privacy text names what is kept for a code and the limits (2.3); off means no line."""
+    from src import config
+    from views.about import invite_note
+
+    note = invite_note()
+    assert "hash" in note
+    assert str(config.INVITE_DAILY_LIMIT_PER_CODE) in note
+    assert str(config.INVITE_DAILY_LIMIT_PER_SESSION) in note
+    assert "does not record who uses a code" in note
+    monkeypatch.setattr(config, "INVITE_CODES_REQUIRED", False)
+    assert invite_note() == ""
+
+
+def test_a_question_refused_at_the_limit_is_not_kept(monkeypatch):
+    """Code review T3.3 round 1: a refused step leaves no unanswered question in the chat."""
+    from src import config
+    from views.chat import LIMIT_MESSAGES
+
+    monkeypatch.setattr(config, "INVITE_DAILY_LIMIT_PER_SESSION", 0)
+    at = AppTest.from_function(_gate_page, args=(True,), default_timeout=30).run()
+    at.chat_input[0].set_value("Zoo in Berlin?").run()
+    assert not at.exception
+    assert at.session_state["history"] == []
+    assert at.session_state["graph_builds"] == 0
+    assert any(w.value == LIMIT_MESSAGES["session"] for w in at.warning)
+
+
+def test_streamlit_cuts_the_typed_code_to_max_chars():
+    """Streamlit itself cuts the widget's value on the server: a padded real code stays the code."""
+    from src import access, config
+
+    code = access.create_code()
+    at = AppTest.from_function(_gate_page, default_timeout=30).run()
+    at.text_input[0].set_value(code + "x" * config.INVITE_CODE_MAX_CHARS)  # past the limit
+    at.button[0].click().run()
+    assert "invite_hash" not in at.session_state  # cut to 64 characters, still not the code
+
+
+def test_the_retention_watch_runs_while_the_gate_shows():
+    """Legal review T3.3 round 1: behind the gate a kept page copy still goes after 2 hours."""
+    at = AppTest.from_function(_gate_page, default_timeout=30).run()
+    assert not at.chat_input
+    assert at.session_state["retention_watches"] == 1
+
+
+def test_shared_feedback_can_still_be_deleted_behind_the_gate():
+    """Legal review T3.3 round 2: withdrawing consent (Art. 7(3)) needs no invite code."""
+    at = AppTest.from_function(_gate_page, default_timeout=30)
+    at.session_state["shared_feedback"] = True
+    at.session_state["feedback_session"] = "made-up-session"
+    at.run()
+    assert not at.chat_input  # the gate shows
+    (button,) = [b for b in at.button if b.label.startswith("🗑️ Delete the questions")]
+    button.click().run()
+    assert at.session_state["deleted_for"] == "made-up-session"
+    assert at.session_state["shared_feedback"] is False
+
+
 @pytest.mark.parametrize(
     ("kind", "shown"),
     [
@@ -1721,3 +1970,40 @@ def test_a_kept_stop_message_is_shown_once_after_the_redraw(level):
     assert [e.value for e in getattr(at, level)].count(text) == 1
     at.run()
     assert text not in [e.value for e in getattr(at, level)]
+
+
+def test_an_unreadable_store_says_busy_not_wrong():
+    """Code review T3.3: a store that cannot be read shows "busy", never "not valid"."""
+    from src import access, config
+    from views.chat import INVITE_WRONG, LIMIT_MESSAGES
+
+    access.create_code()
+    config.INVITE_CODES_FILE.write_text("{not json", encoding="utf-8")
+    at = AppTest.from_function(_gate_page, default_timeout=30).run()
+    assert not at.chat_input
+    at.text_input[0].input("made-up-code")
+    at.button[0].click().run()
+    warnings = [w.value for w in at.warning]
+    assert LIMIT_MESSAGES["busy"] in warnings
+    assert INVITE_WRONG not in warnings
+    assert "invite_hash" not in at.session_state
+
+
+def test_a_session_code_with_a_busy_store_keeps_the_chat_closed():
+    """Code review T3.3 round 2: a busy store closes the chat once, warns once, keeps the hash."""
+    from src import access, config
+    from views.chat import LIMIT_MESSAGES
+
+    code_hash = access.hash_code(access.create_code())
+    config.INVITE_CODES_FILE.write_text("{not json", encoding="utf-8")
+    at = AppTest.from_function(_gate_page, default_timeout=30)
+    at.session_state["invite_hash"] = code_hash
+    at.run()
+    assert not at.exception
+    assert not at.chat_input
+    assert [w.value for w in at.warning].count(LIMIT_MESSAGES["busy"]) == 1
+    at.text_input[0].input("made-up-code")
+    at.button[0].click().run()
+    assert [w.value for w in at.warning].count(LIMIT_MESSAGES["busy"]) == 1
+    assert at.session_state["invite_hash"] == code_hash
+    assert at.session_state["graph_builds"] == 0
