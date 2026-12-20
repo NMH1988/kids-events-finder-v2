@@ -124,7 +124,7 @@
 - **Terms:** the nodejs.org footer links the OpenJS Foundation Terms of Use, https://terms-of-use.openjsf.org/ (a PDF revised 2019-11-21, read 2026-12-15): rules for using and posting on the websites, content under CC BY 4.0, trademarks not licensed; nothing limits downloading Node.js. Read after the local install on the same day (the first link tried, openjsf.org/terms-of-use, was a 404).
 
 ### Playwright browser downloads (T6.1)
-- **What we use:** `playwright install --only-shell chromium` in CI downloads the headless Chromium build that matches `@playwright/test` 1.66.0 from Microsoft's CDN (the default download host); locally the owner's Edge can stand in (`KOF_BROWSER_CHANNEL=msedge`), nothing downloaded.
+- **What we use:** `playwright install --only-shell chromium` in CI downloads the headless Chromium build that matches `@playwright/test` 1.66.0 from Microsoft's CDN (the default download hosts named in `playwright-core`: `cdn.playwright.dev` and the fallback `playwright.download.prss.microsoft.com`); locally the owner's Edge can stand in (`KOF_BROWSER_CHANNEL=msedge`), nothing downloaded.
 - **Terms:** https://playwright.dev/docs/browsers (read 2026-12-15): names the CDN and the open-source Chromium builds; it states no terms, rate limits or attribution duties for the download. Chromium's own licences (BSD-3-Clause and its third-party notices) apply to the build; it is used only in CI and never shipped.
 
 ### Caddy (web server, T6.1)

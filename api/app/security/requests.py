@@ -1,9 +1,13 @@
 """Request checks: no unknown query parameters, a body size limit and fixed error replies."""
 
+import logging
+
 from fastapi import HTTPException, Request
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from src import config
+
+logger = logging.getLogger(__name__)
 
 
 def no_query_parameters(request: Request) -> None:
@@ -38,7 +42,7 @@ class BodySizeLimit:
             if message["type"] == "http.request":
                 received += len(message.get("body", b""))
                 if received > self.max_bytes:
-                    raise _BodyTooLarge
+                    raise _BodyTooLarge()
             return message
 
         try:
@@ -47,17 +51,25 @@ class BodySizeLimit:
             await _too_large(send)
 
 
-class _BodyTooLarge(Exception):
-    """Raised inside the middleware when a streamed body passes the limit."""
+class _BodyTooLarge(HTTPException):
+    """Raised when a streamed body passes the limit; FastAPI passes an HTTPException on as 413."""
+
+    def __init__(self) -> None:
+        """Carry the fixed 413 status and error type."""
+        super().__init__(status_code=413, detail="request_too_large")
 
 
 async def _too_large(send: Send) -> None:
     """Send a fixed 413 reply."""
-    body = b'{"detail":"request_too_large"}'
+    await _send_json(send, 413, b'{"detail":"request_too_large"}')
+
+
+async def _send_json(send: Send, status: int, body: bytes) -> None:
+    """Send a fixed JSON reply with the given status."""
     await send(
         {
             "type": "http.response.start",
-            "status": 413,
+            "status": status,
             "headers": [
                 (b"content-type", b"application/json"),
                 (b"content-length", str(len(body)).encode()),
@@ -65,3 +77,33 @@ async def _too_large(send: Send) -> None:
         }
     )
     await send({"type": "http.response.body", "body": body})
+
+
+class QuietErrors:
+    """Outermost ASGI middleware: an unhandled error is logged by type only, with a fixed 500."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        """Wrap the app."""
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        """Run the app; on an error, log its type, reply 500 if nothing was sent, never re-raise."""
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        started = False
+
+        async def tracked_send(message: Message) -> None:
+            """Note when the response has started, so a 500 is not sent after it."""
+            nonlocal started
+            if message["type"] == "http.response.start":
+                started = True
+            await send(message)
+
+        try:
+            await self.app(scope, receive, tracked_send)
+        except Exception as exc:  # noqa: BLE001 - every error gets the same quiet handling
+            # Only the type: the message or traceback could hold a URL with a key (rule 2).
+            logger.error("api_error type=%s", type(exc).__name__)
+            if not started:
+                await _send_json(send, 500, b'{"detail":"internal_error"}')

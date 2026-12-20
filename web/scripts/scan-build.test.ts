@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { loadAllowlist, scanFolder, scanText } from "./scan-build";
+import { loadAllowlist, originOf, scanFolder, scanText } from "./scan-build";
 
 const allow = loadAllowlist(join(import.meta.dirname, "..", "scan-allowlist.json"));
 
@@ -36,7 +36,7 @@ describe("scanText", () => {
   it("fails on an unlisted absolute URL that is only text", () => {
     const js = 'const help = "https://unknown.example.org/page";';
     expect(scanText("a.js", js, allow)).toEqual([
-      { file: "a.js", kind: "url", value: "https://unknown.example.org/page" },
+      { file: "a.js", kind: "url", value: "https://unknown.example.org" },
     ]);
   });
 
@@ -55,7 +55,16 @@ describe("scanText", () => {
 
   it("fails on a URL that carries a key parameter", () => {
     const planted = "/api?apikey=ABCDEFGHIJKLMNOP";
-    expect(scanText("a.js", planted, allow).map((f) => f.kind)).toEqual(["key"]);
+    expect(scanText("a.js", planted, allow)).toEqual([{ file: "a.js", kind: "key", value: "key-parameter" }]);
+  });
+
+  it("prints only the origin of a URL and only the name of a key pattern", () => {
+    const planted = 'fetch("https://api.example.com/v1?apikey=ABCDEFGHIJKLMNOP")';
+    const printed = JSON.stringify(scanText("a.js", planted, allow));
+    expect(printed).toContain("https://api.example.com");
+    expect(printed).toContain("key-parameter");
+    expect(printed).not.toContain("ABCDEF");
+    expect(printed).not.toContain("/v1");
   });
 
   it("passes same-origin paths", () => {
@@ -74,10 +83,28 @@ describe("scanFolder", () => {
 });
 
 describe("loadAllowlist", () => {
+  /** Write an allowlist with one entry and return its path. */
+  function listWith(prefix: string, reason: string): string {
+    const file = join(mkdtempSync(join(tmpdir(), "allow-")), "allow.json");
+    writeFileSync(file, JSON.stringify({ entries: [{ prefix, reason }] }));
+    return file;
+  }
+
   it("requires a reason for every entry", () => {
-    const dir = mkdtempSync(join(tmpdir(), "allow-"));
-    const file = join(dir, "allow.json");
-    writeFileSync(file, JSON.stringify({ entries: [{ prefix: "https://x.example/", reason: "" }] }));
-    expect(() => loadAllowlist(file)).toThrow();
+    expect(() => loadAllowlist(listWith("https://x.example/a", ""))).toThrow();
+  });
+
+  it("refuses a prefix without a host and a path, which would pass every URL", () => {
+    for (const prefix of ["https://", "//", "https://example.com", "https://example.com/", "https://localhost/a"]) {
+      expect(() => loadAllowlist(listWith(prefix, "r")), prefix).toThrow();
+    }
+    expect(loadAllowlist(listWith("https://x.example/a", "r"))).toHaveLength(1);
+  });
+});
+
+describe("originOf", () => {
+  it("keeps only the scheme and host", () => {
+    expect(originOf("//cdn.example.com/x.js?token=abc")).toBe("https://cdn.example.com");
+    expect(originOf("http://a.example:8080/p")).toBe("http://a.example:8080");
   });
 });

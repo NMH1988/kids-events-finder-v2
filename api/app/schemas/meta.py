@@ -4,7 +4,7 @@ from pydantic import BaseModel, ConfigDict
 
 
 class Attributions(BaseModel):
-    """Credit lines the data sources ask for, shown wherever their data appears."""
+    """Short source labels of tool results; the full credits with licence links come later (6.3)."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 

@@ -77,3 +77,22 @@ def test_committed_file_is_valid_and_names_the_owner_decision():
         assert e["decided_on"] == "2026-12-15"
         assert datetime.date.fromisoformat(e["review_by"]) > TODAY
         assert len(e["reason"]) > 80
+
+
+def test_an_id_with_a_trailing_newline_or_space_fails():
+    """An ID must be exactly an advisory ID; a trailing newline or space would slip into CI."""
+    for bad in ["PYSEC-2026-1\n", "GHSA-aaaa-bbbb-cccc ", " CVE-2026-9"]:
+        assert ae.problems([entry(ids=[bad])], TODAY, installed()), repr(bad)
+
+
+def test_a_review_date_far_after_the_decision_fails():
+    """No exception may stay open for more than MAX_REVIEW_DAYS after the owner decided it."""
+    assert ae.problems([entry(review_by="2099-01-01")], TODAY, installed())
+    assert ae.problems([entry(review_by="2027-03-17")], TODAY, installed()) == []
+
+
+def test_an_empty_list_prints_nothing(monkeypatch, capsys):
+    """With no exceptions, nothing is printed, so CI passes no empty argument to pip-audit."""
+    monkeypatch.setattr(ae, "load", lambda: [])
+    assert ae.main() == 0
+    assert capsys.readouterr().out == ""

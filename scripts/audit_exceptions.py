@@ -3,7 +3,8 @@
 data/audit_exceptions.json lists, per package version, the advisory IDs that pip-audit may skip,
 with the reason and a review date. This prints one --ignore-vuln=<ID> per line for CI, and fails
 instead when an exception names a version that is not the installed one, or its review date has
-passed, so a skipped advisory is looked at again when the package changes or time runs out.
+passed or lies more than MAX_REVIEW_DAYS after the decision, so a skipped advisory is looked at
+again when the package changes or time runs out. Nothing is printed when the list is empty.
 
 Run: python -m scripts.audit_exceptions
 """
@@ -18,7 +19,9 @@ from pathlib import Path
 from src import config
 
 EXCEPTIONS_FILE = config.ROOT / "data" / "audit_exceptions.json"
-ADVISORY_ID = re.compile(r"^(PYSEC|GHSA|CVE)-[0-9A-Za-z-]+$")
+ADVISORY_ID = re.compile(r"(PYSEC|GHSA|CVE)-[0-9A-Za-z-]+")
+# A review date may lie at most this many days after the decision, so no exception is open-ended.
+MAX_REVIEW_DAYS = 92
 REQUIRED_FIELDS = ("package", "version", "ids", "reason", "decided_on", "review_by")
 
 
@@ -44,14 +47,17 @@ def problems(entries: list[dict], today: datetime.date, version_of=installed_ver
             found.append(f"{entry.get('package', '?')}: missing {', '.join(missing)}")
             continue
         name = entry["package"]
-        bad_ids = [i for i in entry["ids"] if not ADVISORY_ID.match(i)]
+        bad_ids = [i for i in entry["ids"] if not ADVISORY_ID.fullmatch(i)]
         if bad_ids:
             found.append(f"{name}: not an advisory ID: {', '.join(bad_ids)}")
         installed = version_of(name)
         if installed != entry["version"]:
             found.append(f"{name}: exception is for {entry['version']}, installed is {installed}")
-        if datetime.date.fromisoformat(entry["review_by"]) < today:
+        review_by = datetime.date.fromisoformat(entry["review_by"])
+        if review_by < today:
             found.append(f"{name}: review date {entry['review_by']} has passed")
+        if (review_by - datetime.date.fromisoformat(entry["decided_on"])).days > MAX_REVIEW_DAYS:
+            found.append(f"{name}: review date over {MAX_REVIEW_DAYS} days after the decision")
     return found
 
 
@@ -69,7 +75,10 @@ def main() -> int:
         for line in found:
             print(f"audit exceptions: {line}", file=sys.stderr)
         return 1
-    print("\n".join(ignore_options(entries)))
+    options = ignore_options(entries)
+    if options:
+        # An empty list prints nothing: an empty line would become an empty pip-audit argument.
+        print("\n".join(options))
     return 0
 
 

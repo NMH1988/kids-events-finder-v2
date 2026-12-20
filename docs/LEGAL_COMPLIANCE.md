@@ -284,7 +284,11 @@ The users are parents, but the app handles data about children, who are speciall
   logs hold only event names and error types. Adding any such service is an owner decision that
   updates the processor register first. **v2 (T6.1):** the same holds for the API and the web
   server: no access logs (2.7), no error-reporting script in `web/` (3.1), and the API logs only
-  event names and error types.
+  event names and error types: an unhandled error is caught by the outermost middleware
+  (`api/app/security/requests.py`, `QuietErrors`), logged by its type and never raised on to
+  uvicorn, which would log its message and traceback; FastAPI's built-in OpenTelemetry is
+  switched off in full (`api/app/main.py`, `TELEMETRY_OFF`), also when
+  `FASTAPI_OTEL_AUTO_CONFIGURE` is set.
 - **2.11 Long-term memory (T5.11).** Off by default; the parent switches it on in the sidebar
   ("Remember our preferences on this computer", consent; the switch's help text says what is
   kept, that it goes to the AI model with each question, that everyone using the app on that

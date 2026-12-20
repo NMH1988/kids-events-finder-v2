@@ -178,3 +178,9 @@ def test_pinned_python_packages_with_a_decision_use_a_decided_version():
         name: pins[name] for name in pins.keys() & decided.keys() if pins[name] not in decided[name]
     }
     assert wrong == {}
+
+
+def test_npm_json_without_a_file_is_a_usage_error(capsys):
+    """--npm-json as the last argument reports the usage instead of crashing."""
+    assert cl.main(["--npm-json"]) == 2
+    assert "usage" in capsys.readouterr().err

@@ -10,11 +10,18 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from api.app.routers import meta
-from api.app.security.requests import BodySizeLimit
+from api.app.security.requests import BodySizeLimit, QuietErrors
 from src import config
 
 logger = logging.getLogger(__name__)
 _STATUS_ERRORS = {404: "not_found", 405: "method_not_allowed"}
+TELEMETRY_OFF = {
+    "tracing": False,
+    "metrics": False,
+    "logs": False,
+    "operation_spans": False,
+    "auto_configure": False,
+}
 
 
 @asynccontextmanager
@@ -34,8 +41,14 @@ def create_app() -> FastAPI:
         docs_url=None,
         redoc_url=None,
         openapi_url=None,
+        # FastAPI's built-in OpenTelemetry would record request URLs with their query strings
+        # (?age=...): all of it off, also when FASTAPI_OTEL_AUTO_CONFIGURE is set (LEGAL 2.10).
+        telemetry=TELEMETRY_OFF,
     )
     app.add_middleware(BodySizeLimit)
+    # Added last, so it wraps every other middleware: an unhandled error never reaches
+    # Starlette's error middleware, which would raise it again for uvicorn to log in full.
+    app.add_middleware(QuietErrors)
     app.include_router(meta.router, prefix=config.API_PREFIX)
 
     @app.exception_handler(StarletteHTTPException)
@@ -49,12 +62,6 @@ def create_app() -> FastAPI:
     async def validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
         """Reply with a fixed message; the invalid values are never echoed back."""
         return JSONResponse({"detail": "invalid_request"}, status_code=422)
-
-    @app.exception_handler(Exception)
-    async def internal_error(request: Request, exc: Exception) -> JSONResponse:
-        """Log only the error type and reply with a fixed message (no stack trace, no URL)."""
-        logger.error("api_error type=%s", type(exc).__name__)
-        return JSONResponse({"detail": "internal_error"}, status_code=500)
 
     return app
 

@@ -3,7 +3,7 @@
     "schemas": {
       "Attributions": {
         "additionalProperties": false,
-        "description": "Credit lines the data sources ask for, shown wherever their data appears.",
+        "description": "Short source labels of tool results; the full credits with licence links come later (6.3).",
         "properties": {
           "geocoding": {
             "title": "Geocoding",

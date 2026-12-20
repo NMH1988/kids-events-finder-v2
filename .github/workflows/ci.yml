@@ -67,7 +67,9 @@ jobs:
       - name: Generated client is current
         run: |
           pnpm client:generate
-          git diff --exit-code -- packages/api-client
+          # git status also lists new untracked files, which git diff would miss.
+          changes="$(git status --porcelain -- packages/api-client)"
+          if [ -n "$changes" ]; then echo "$changes"; git diff -- packages/api-client; exit 1; fi
 
       - name: ESLint
         run: pnpm lint

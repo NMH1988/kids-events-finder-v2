@@ -124,6 +124,39 @@ def test_streamed_bodies_are_cut_off_at_the_limit():
     assert cut.json() == {"detail": "request_too_large"}
 
 
+def test_streamed_bodies_over_the_limit_get_413_on_a_model_endpoint():
+    """A streamed body passing the limit on an endpoint with a Pydantic body is a 413, not 400."""
+    from fastapi import FastAPI
+    from pydantic import BaseModel
+
+    from api.app.security.requests import BodySizeLimit
+
+    class Item(BaseModel):
+        """A request body model."""
+
+        text: str
+
+    echo = FastAPI()
+
+    @echo.post("/item")
+    async def take(item: Item) -> dict:
+        """Report the text length."""
+        return {"size": len(item.text)}
+
+    echo.add_middleware(BodySizeLimit, max_bytes=100)
+
+    def chunks():
+        """Stream a JSON body of about 200 bytes without a declared length."""
+        yield b'{"text":"'
+        for _ in range(4):
+            yield b"x" * 50
+        yield b'"}'
+
+    cut = TestClient(echo).post("/item", content=chunks())
+    assert cut.status_code == 413
+    assert cut.json() == {"detail": "request_too_large"}
+
+
 def test_the_response_holds_no_key_or_key_url(client, monkeypatch):
     """Nothing key-shaped or a URL with a key parameter is in the reply, even with keys set."""
     monkeypatch.setattr(config, "get_secret", lambda name: "sk-test-not-a-real-key-123456")
@@ -132,20 +165,42 @@ def test_the_response_holds_no_key_or_key_url(client, monkeypatch):
     assert "sk-test" not in text
 
 
-def test_internal_errors_reply_with_a_fixed_message(monkeypatch):
-    """An unexpected error gives a fixed reply with no detail."""
+def test_internal_errors_reply_with_a_fixed_message_and_log_only_the_type(monkeypatch, caplog):
+    """An unexpected error gives a fixed reply, is not raised again, and logs only its type."""
     from api.app.routers import meta as meta_router
 
     def boom():
-        """Fail with a message that must not reach the client."""
+        """Fail with a message that must reach neither the client nor the log."""
         raise RuntimeError("secret detail https://example.test/?apikey=x")
 
     monkeypatch.setattr(meta_router, "public_meta", boom)
-    response = TestClient(create_app(), raise_server_exceptions=False).get("/api/v1/meta")
+    caplog.set_level("DEBUG")
+    # The default client raises any error that leaves the app: none may (uvicorn would log it).
+    response = TestClient(create_app()).get("/api/v1/meta")
     assert response.status_code == 500
     assert response.json() == {"detail": "internal_error"}
+    assert "api_error type=RuntimeError" in caplog.text
+    assert "secret detail" not in caplog.text
+    assert "apikey" not in caplog.text
+    assert all(record.exc_info is None for record in caplog.records)
+
+
+def test_fastapi_telemetry_is_off_even_when_auto_configure_is_set(monkeypatch):
+    """No OpenTelemetry tracing, metrics, logs or spans, whatever the environment says (2.10)."""
+    monkeypatch.setenv("FASTAPI_OTEL_AUTO_CONFIGURE", "true")
+    telemetry = create_app()._telemetry
+    for name in ("tracing", "metrics", "logs", "operation_spans", "auto_configure"):
+        assert telemetry[name] is False, name
 
 
 def test_the_model_matches_the_endpoint(client):
     """The service's model and the endpoint's reply are the same document."""
     assert client.get("/api/v1/meta").json() == json.loads(public_meta().model_dump_json())
+
+
+def test_the_fallback_version_is_the_project_version():
+    """The version shown when the project is not installed matches pyproject.toml."""
+    import tomllib
+
+    pyproject = tomllib.loads((config.ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    assert config.FALLBACK_VERSION == pyproject["project"]["version"]

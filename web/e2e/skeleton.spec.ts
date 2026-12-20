@@ -110,6 +110,8 @@ test("the page and the API have the exact security headers and no HSTS on localh
 test("a body over the limit is refused at Caddy", async ({ request }) => {
   const response = await request.post("/api/v1/meta", { data: "x".repeat(64 * 1024 + 1) });
   expect(response.status()).toBe(413);
+  // FastAPI's own 413 carries this JSON body; Caddy's reply does not, so the limit held at Caddy.
+  expect(await response.text()).not.toContain("request_too_large");
 });
 
 test("no query string reaches the uvicorn or Caddy output, also when the API is down", async ({ request }) => {

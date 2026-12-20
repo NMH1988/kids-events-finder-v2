@@ -93,11 +93,7 @@ def normalise(licence: str) -> str:
 
 
 def is_allowed_expression(expression: str) -> bool:
-    """Return True for one allowed identifier or an OR of them where every option is allowed.
-
-    An AND expression, parentheses, WITH exceptions or anything unknown is not allowed here: it
-    needs the owner's recorded decision.
-    """
+    """Return True for one allowed ID or an OR of allowed IDs; anything else needs a decision."""
     parts = [part.strip() for part in re.split(r"\s+OR\s+", expression.strip())]
     return all(_SPDX_ID.match(part) and part in ALLOWED for part in parts) and bool(parts)
 
@@ -179,7 +175,11 @@ def main(argv: list[str]) -> int:
     """Check the installed Python packages and, if given, the npm report; print the outcome."""
     packages = python_packages()
     if "--npm-json" in argv:
-        report_file = Path(argv[argv.index("--npm-json") + 1])
+        position = argv.index("--npm-json") + 1
+        if position >= len(argv):
+            print("usage: python -m scripts.check_licences [--npm-json FILE]", file=sys.stderr)
+            return 2
+        report_file = Path(argv[position])
         packages += npm_packages(json.loads(report_file.read_text(encoding="utf-8")))
     results = evaluate(packages, load_decisions())
     for result in results:

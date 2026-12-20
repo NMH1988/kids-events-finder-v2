@@ -4,7 +4,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
-/** One problem found in the build. */
+/** One problem found in the build: for a URL only its origin, for a key only the pattern's name. */
 export interface Finding {
   file: string;
   kind: "load" | "url" | "key";
@@ -31,15 +31,27 @@ const LOAD_PATTERNS: RegExp[] = [
   /\bfetch\s*\(\s*["'`]((?:https?:)?\/\/[^"'`]+)/gi,
   /["']?url["']?\s*:\s*["']((?:https?:)?\/\/[^"']+)["']\s*,\s*["']?revision["']?/gi,
 ];
-const KEY_PATTERNS: RegExp[] = [
-  /sk-or-v1-[A-Za-z0-9]{16,}/g,
-  /\bsk-[A-Za-z0-9_-]{20,}/g,
-  /\bAKIA[0-9A-Z]{16}\b/g,
-  /\bgh[pousr]_[A-Za-z0-9]{30,}/g,
-  /-----BEGIN [A-Z ]*PRIVATE KEY-----/g,
-  /[?&](?:apikey|api_key|key|token)=[A-Za-z0-9_-]{12,}/gi,
-  /\bBearer\s+[A-Za-z0-9._-]{20,}/g,
+// Named, so a finding reports which pattern matched and never any part of the match.
+const KEY_PATTERNS: [string, RegExp][] = [
+  ["openrouter-key", /sk-or-v1-[A-Za-z0-9]{16,}/g],
+  ["sk-key", /\bsk-[A-Za-z0-9_-]{20,}/g],
+  ["aws-key", /\bAKIA[0-9A-Z]{16}\b/g],
+  ["github-token", /\bgh[pousr]_[A-Za-z0-9]{30,}/g],
+  ["private-key", /-----BEGIN [A-Z ]*PRIVATE KEY-----/g],
+  ["key-parameter", /[?&](?:apikey|api_key|key|token)=[A-Za-z0-9_-]{12,}/gi],
+  ["bearer-token", /\bBearer\s+[A-Za-z0-9._-]{20,}/g],
 ];
+// A reviewed prefix names a host and a path, so an entry such as "https://" cannot pass every URL.
+const ALLOW_PREFIX = /^https?:\/\/[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+\/\S+$/;
+
+/** Return a URL's origin only, so a path or query (which may hold a key) is never printed. */
+export function originOf(url: string): string {
+  try {
+    return new URL(url.startsWith("//") ? `https:${url}` : url).origin;
+  } catch {
+    return "(unparsable URL)";
+  }
+}
 
 /** Return every finding in one file's text. */
 export function scanText(file: string, text: string, allow: AllowEntry[]): Finding[] {
@@ -49,18 +61,17 @@ export function scanText(file: string, text: string, allow: AllowEntry[]): Findi
     for (const match of text.matchAll(pattern)) {
       const url = match[1] ?? "";
       loaded.add(url);
-      findings.push({ file, kind: "load", value: url });
+      findings.push({ file, kind: "load", value: originOf(url) });
     }
   }
   for (const match of text.matchAll(ABSOLUTE)) {
     const url = match[0];
     if (loaded.has(url) || allow.some((entry) => url.startsWith(entry.prefix))) continue;
-    findings.push({ file, kind: "url", value: url });
+    findings.push({ file, kind: "url", value: originOf(url) });
   }
-  for (const pattern of KEY_PATTERNS) {
-    for (const match of text.matchAll(pattern)) {
-      findings.push({ file, kind: "key", value: `${match[0].slice(0, 6)}…` });
-    }
+  for (const [name, pattern] of KEY_PATTERNS) {
+    const count = [...text.matchAll(pattern)].length;
+    for (let i = 0; i < count; i++) findings.push({ file, kind: "key", value: name });
   }
   return findings;
 }
@@ -85,6 +96,7 @@ export function loadAllowlist(path: string): AllowEntry[] {
   const parsed = JSON.parse(readFileSync(path, "utf8")) as { entries: AllowEntry[] };
   for (const entry of parsed.entries) {
     if (!entry.prefix || !entry.reason) throw new Error("Every allowlist entry needs a prefix and a reason.");
+    if (!ALLOW_PREFIX.test(entry.prefix)) throw new Error("An allowlist prefix needs a host and a path.");
   }
   return parsed.entries;
 }
