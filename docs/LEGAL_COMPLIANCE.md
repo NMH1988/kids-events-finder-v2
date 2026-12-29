@@ -365,9 +365,17 @@ The users are parents, but the app handles data about children, who are speciall
 - **3.1 No trackers.** No analytics, advertising pixels, fingerprinting or third-party tracking
   scripts (no Google Analytics, no Meta pixel). This is why the app needs no cookie banner.
 - **3.2** Storage on the device (local storage, IndexedDB, service worker cache) is used only for
-  features the parent explicitly uses or switches on. **v2 (T6.1):** the web app stores nothing on the
-  device; TanStack Router's scroll restoration is off, because it writes to `sessionStorage` (owner
-  decision 2026-12-29, Q6 in T6.4). An end-to-end test checks the browser's storage and cookies.
+  features the parent explicitly uses or switches on. **v2 (T6.1):** in normal use the web app
+  stores nothing on the device; TanStack Router's scroll restoration is off, because it writes to
+  `sessionStorage` (owner decision 2026-12-29, Q6 in T6.4). An end-to-end test checks the
+  browser's storage and cookies in normal use. **The one exception (owner decision 2026-12-29,
+  T6.1):** when a route's code file cannot be loaded (a lost connection, or an old page after a new
+  deployment), TanStack Router's `lazyRouteComponent` writes `tanstack_router_reload:<the browser's
+  error message>` = `1` to `sessionStorage` and reloads the page once. The marker stops an endless
+  reload loop; the message normally names the code file's address, never what the parent typed or
+  chose; nothing reads it for any other purpose, it is never sent, and it ends with the tab. The
+  tests do not cover this path. Whether it is "strictly necessary" (§ 25(2) TDDDG) is on the
+  Datenschutzberater's list ("Before a public deployment"). Any other storage needs 3.3.
 - **3.3** Adding any tracker or non-essential storage is an owner decision and requires a consent
   tool and an update of this file first.
 - **3.4 Nothing from third-party hosts.** (owner decision 2026-11-25, T1.10) **v2 (T6.1):** the
@@ -692,6 +700,8 @@ Capstone demo with synthetic data.
       Datenschutzberater. The T1.7 block keeps Claude Code's file tools away from the stored
       data; the three reviewers' shell is held by an allowlist (T1.14), while the main
       session's and other agents' shell check stays a tripwire (2.9).
+- [ ] Lawyer / Datenschutzberater: is the web app's reload marker in `sessionStorage` (3.2, written
+      only when a code file fails to load) "strictly necessary" under § 25(2) TDDDG?
 - [ ] Lawyer / Datenschutzberater: DPIA needed for activity variety (and § 38 BDSG)? Impressum
       without the home address? Consent withdrawal for shared feedback? Web Push services as
       processors? UK GDPR if UK parents are targeted?
