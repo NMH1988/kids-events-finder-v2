@@ -30,6 +30,13 @@ describe("the prerendered start page", () => {
     expect(html).toContain('<html lang="en">');
   });
 
+  it("has no inline script that touches the browser's storage (LEGAL 3.2)", () => {
+    for (const file of ["index.html", "_shell.html"]) {
+      const html = readFileSync(join(dist, file), "utf8");
+      expect(html, file).not.toMatch(/sessionStorage|localStorage|indexedDB|document\.cookie/);
+    }
+  });
+
   it("has an SPA shell for every other path", () => {
     const shell = readFileSync(join(dist, "_shell.html"), "utf8");
     expect(shell).toContain('<html lang="en">');

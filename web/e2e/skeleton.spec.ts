@@ -56,6 +56,25 @@ test("the start page shows the AI notice and hydrates with zero CSP violations",
   for (const url of seen.requests) expect(new URL(url).origin).toBe(BASE_URL);
 });
 
+test("nothing is stored on the device, also after leaving a page", async ({ page, context }) => {
+  await page.goto("/");
+  await expect(page.getByTestId("client-ready")).toBeAttached();
+  // Leaving a page is when TanStack Router's scroll restoration would write to sessionStorage.
+  await page.reload();
+  await expect(page.getByTestId("client-ready")).toBeAttached();
+  await page.goto("/no-such-page?age=3-5");
+  await page.goto("/");
+  await expect(page.getByTestId("client-ready")).toBeAttached();
+  const stored = await page.evaluate(async () => ({
+    session: Object.keys(sessionStorage),
+    local: Object.keys(localStorage),
+    databases: (await indexedDB.databases()).map((db) => db.name),
+    caches: await caches.keys(),
+  }));
+  expect(stored).toEqual({ session: [], local: [], databases: [], caches: [] });
+  expect(await context.cookies()).toEqual([]);
+});
+
 test("the start page has no WCAG 2.2 A or AA violation", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByTestId("client-ready")).toBeAttached();

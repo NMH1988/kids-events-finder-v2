@@ -364,7 +364,9 @@ the path and query of an upgrade) (`api/serve.py`), no Caddy site has a `log` di
 - **3.1 No trackers.** No analytics, advertising pixels, fingerprinting or third-party tracking
   scripts (no Google Analytics, no Meta pixel). This is why the app needs no cookie banner.
 - **3.2** Storage on the device (local storage, IndexedDB, service worker cache) is used only for
-  features the parent explicitly uses or switches on.
+  features the parent explicitly uses or switches on. **v2 (T6.1):** the web app stores nothing on the
+  device; TanStack Router's scroll restoration is off, because it writes to `sessionStorage` (owner
+  decision 2026-12-29, Q6 in T6.4). An end-to-end test checks the browser's storage and cookies.
 - **3.3** Adding any tracker or non-essential storage is an owner decision and requires a consent
   tool and an update of this file first.
 - **3.4 Nothing from third-party hosts.** (owner decision 2026-11-25, T1.10) **v2 (T6.1):** the
