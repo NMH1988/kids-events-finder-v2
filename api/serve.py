@@ -12,6 +12,8 @@ UVICORN_SETTINGS = {
     "access_log": False,
     "server_header": False,
     "proxy_headers": False,
+    # No WebSocket protocol: it logs an upgrade's path with its query string.
+    "ws": "none",
 }
 
 

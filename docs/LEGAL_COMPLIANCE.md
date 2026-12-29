@@ -211,7 +211,8 @@ The users are parents, but the app handles data about children, who are speciall
   revokes it, and a browser session's code hash and own count live only in that session's server
   memory; logs never contain message content, ages, budgets, keys or invite codes. **v2 (T6.1):** there are no access logs, so no request
   line with a query string such as `?age=` is ever written: uvicorn runs with `access_log=False`
-  (`api/serve.py`), no Caddy site has a `log` directive, and Caddy's default logger drops handler
+  and no WebSocket protocol (`ws="none"`, whose lines carry
+the path and query of an upgrade) (`api/serve.py`), no Caddy site has a `log` directive, and Caddy's default logger drops handler
   errors (`exclude http.log.error`), whose lines carry the request URI; the end-to-end test
   checks the uvicorn and Caddy output, also with the API stopped.
 - **2.8 Data subject rights.** Parents can delete their data (and export it where stored on the
