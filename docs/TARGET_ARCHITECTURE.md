@@ -138,7 +138,9 @@ any wording addressed to a child (D3).
 
 ## 5. Information architecture
 
-Mobile first, with a bottom tab bar on the phone and a side rail on wide screens.
+Mobile first, for phone, tablet and desktop: a bottom tab bar on the phone, a narrow side rail on
+the tablet and a side rail on wide screens. The three layouts, their widths and the two rules for
+every screen are in `DESIGN_SYSTEM.md` 4.1 (owner decision 2026-12-29).
 
 | Tab | What | Rendering |
 |---|---|---|
@@ -380,6 +382,7 @@ Alembic.
 | Contract | Schemathesis on the OpenAPI schema **[verify licence]**; CI regenerates the client and fails on a diff | The front end and back end agree |
 | Components | Vitest + Testing Library + MSW | Approval card, answer blocks, trip plan, forms, reduced-motion behaviour |
 | End to end | Playwright against the API with a fake model | Ask → approve → answer; reject with reason; reload during a pause; AI marker present; no request to another host (Playwright records every request) |
+| Screen sizes | Playwright on Chromium and, from slice 1, WebKit (Q6) | Every new screen on the phone, the tablet upright and sideways, and the desktop; turning the device keeps what the parent typed (`DESIGN_SYSTEM.md` 4.1) |
 | Accessibility | axe-core in Playwright, keyboard-only runs | WCAG 2.2 AA on every screen, light and dark |
 | Visual | Playwright screenshots of key states | Catches design drift |
 
@@ -391,13 +394,13 @@ slice, each one a ticket with acceptance criteria approved by the owner, each ru
 | Slice | Goal (end to end) | Verified by |
 |---|---|---|
 | 0. Skeleton | Monorepo, CI (ruff, pytest, eslint, typecheck, vitest, licence check, build scan), Caddy with headers and CSP, `GET /meta`, a page that shows the AI notice | CI green; a test reads the headers; Playwright sees no outside request |
-| 1. Places | Discover and Places screens from the knowledge base, prerendered, with the design system's first components and motion | Lighthouse and axe on the prerendered pages; filter state in the URL |
+| 1. Places | Discover and Places screens from the knowledge base, prerendered, with the design system's first components and motion | Lighthouse and axe on the prerendered pages; filter state in the URL; the three screen sizes on Chromium and WebKit (T6.4) |
 | 2. Ask, knowledge base only | Session, conversation, streamed progress and answer blocks with only `search_knowledge_base`; the AI badge and marker | API SSE tests; Playwright with a fake model |
 | 3. One approval | The approval card for the weather tool: approve, edit, reject with reason, stale handling, reload during a pause | API and Playwright tests for every path |
 | 4. All tools and the trip plan | Every tool, the trip settings, ticket comparison and budget as cards, the journey timeline, source credits | Tests per tool card; money only from `calculations` |
 | 5. Memory and feedback | Long-term memory per D7, "Forget everything", feedback with consent | Legal-reviewer PASS; retention tests |
 | 6. PWA | Installable, offline shell, update prompt | Playwright PWA checks; the lawyer question on 3.2 answered first |
-| 7. Hardening | Rate limits, spend guard, invite codes, PostgreSQL, deployment rehearsal on a staging host with synthetic data | Security-reviewer report without High or Critical |
+| 7. Hardening | Rate limits, spend guard, invite codes, PostgreSQL, deployment rehearsal on a staging host with synthetic data | Security-reviewer report without High or Critical; the main flows tried by hand on a real iPhone and iPad against the staging host |
 | 8. Switch | Parity checklist against the Streamlit app, then Streamlit retired | Owner sign-off |
 
 ## 11. Effort and learning path
@@ -447,6 +450,23 @@ basics and React components (slice 1), TanStack Router and Query (slices 1-2), s
 | Q3 | Age groups in a shareable Places URL (`?age=3-5`) | Keep them: sharing a link is the parent's own choice, and the access logs never record query strings (6.4) |
 | Q4 | The accent `#C43D2B` is close to red, and the approved spec says "no alarm colours" | Keep coral for actions and focus only, never for states or warnings; or shift it towards orange in slice 1 if the owner prefers |
 | Q5 | The reviewer agents know ruff and pytest, not TypeScript, pnpm or Caddy | A ticket of its own before T6.1's review, with its own `security-reviewer` run (a change to `.claude/agents/`): T6.2 |
+
+### Screen sizes and WebKit (2026-12-29)
+
+**Decided by the owner on 2026-12-29:** the app is used on the web, on phones and on tablets, with
+the layouts and rules of `DESIGN_SYSTEM.md` 4.1. D1 and D10 stay: one React web app, a PWA in
+slice 6, a native app only later.
+
+| # | Question | Decision |
+|---|---|---|
+| Q6 | Is Chromium enough for the browser tests (Q1)? | No: Safari on iPhone and iPad runs on WebKit, so CI also installs Playwright's WebKit from slice 1 (T6.4). This widens Q1. Parts of WebKit are under the LGPL (read on the project's licence page on 2026-12-29), which is not on 6.4's list: the owner allows it as a CI test tool only, unmodified and never shipped (Q1 in T6.4). Playwright's WebKit is not the same as Safari, so a real iPhone and iPad are tried in slice 7, before any release |
+
+**Decided by the owner on 2026-12-29 with T6.4**, whose slice 1 differs from sections 5 and 6 in
+these points (T6.4 updates those sections when it is built): the weather strip on Discover gets a ticket of its own (section 5; Q2 there); "Ideas to
+start with" replaces "This weekend", since the data holds no dates; the greeting names no city, and
+"Ask for ideas", Ask and Trip appear only with their slices; Places is prerendered from a file
+exported from `src/knowledge.py`, and a place page is `/place/<id>`; the browser filters, so
+`GET /places` waits (section 6.2; Q5 there).
 
 ## 14. Sources (accessed 2026-12-15)
 

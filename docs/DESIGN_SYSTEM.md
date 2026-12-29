@@ -1,7 +1,7 @@
 # Design system: "Sunny Day"
 
-**Status:** written 2026-12-15; the owner accepted D3-D5 that day (with all of D1-D10); nothing
-is built. Companion to
+**Status:** written 2026-12-15; the owner accepted D3-D5 that day (with all of D1-D10) and
+added section 4.1 (phone, tablet and desktop) on 2026-12-29; nothing is built. Companion to
 [`TARGET_ARCHITECTURE.md`](TARGET_ARCHITECTURE.md) (section 4 for the research, section 13 for
 the owner's decisions D3-D5).
 
@@ -108,6 +108,29 @@ Category tiles use one decoration colour each, always with an emoji or icon and 
 - **Illustration style:** flat shapes with rounded joins, two to four decoration colours each, a
   thin `--text` outline optional; subjects are places and things (balloon, sun, cloud, tree,
   train, ticket, map pin, museum, slide), never children's faces.
+
+### 4.1 Phone, tablet and desktop (owner decision 2026-12-29)
+
+One web app serves all three. The layout follows the **width of the window** in CSS pixels, never
+the device's name or User-Agent, so a tablet in split view gets the phone layout.
+
+| Layout | Window width | Navigation | Place cards | Filters | Ask |
+|---|---|---|---|---|---|
+| **Phone** | under 768 px | Bottom tab bar | 1 column | In a sheet | Chat only; the trip plan follows in the chat |
+| **Tablet** | 768-1023 px | Narrow side rail | 2 columns | In a bar above the cards | Chat only, as on the phone |
+| **Desktop**, also a tablet held sideways | from 1024 px | Side rail | 3 columns | In a bar above the cards | The chat and the trip plan may stand side by side |
+
+The filter bar is the owner's decision Q4 in T6.4. A phone held sideways can be wide enough
+for the tablet layout but is only about 390 px high, so the rail and the first card must fit there
+too (added after review round 1 of PR #42, approved by the owner on 2026-12-29 with T6.4).
+
+Two rules for every screen:
+
+1. **Everything works by touch.** Nothing appears only on hover: a hover effect may decorate, but
+   never holds information or an action. Turning the device loses nothing the parent typed or chose,
+   and no screen is locked to one orientation (WCAG 2.2, 1.3.4).
+2. **Every new screen is tested at all three sizes**, the tablet both upright and sideways
+   (`TARGET_ARCHITECTURE.md` section 9).
 
 ## 5. Motion
 
