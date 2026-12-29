@@ -120,6 +120,10 @@ the device's name or User-Agent, so a tablet in split view gets the phone layout
 | **Tablet** | 768-1023 px | Narrow side rail | 2 columns | Set in the ticket that builds the screen | Chat only, as on the phone |
 | **Desktop**, also a tablet held sideways | from 1024 px | Side rail | 3 columns | Set in the ticket that builds the screen | The chat and the trip plan may stand side by side |
 
+The filters on the tablet and the desktop are Q4 of T6.4. A phone held sideways can be wide enough
+for the tablet layout but is only about 390 px high, so the rail and the first card must fit there
+too (added after review round 1 of PR #42; the owner confirms it with T6.4).
+
 Two rules for every screen:
 
 1. **Everything works by touch.** Nothing appears only on hover: a hover effect may decorate, but

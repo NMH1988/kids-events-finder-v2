@@ -461,6 +461,10 @@ slice 6, a native app only later.
 |---|---|---|
 | Q6 | Is Chromium enough for the browser tests (Q1)? | No: Safari on iPhone and iPad runs on WebKit, so CI also installs Playwright's WebKit from slice 1 (T6.4). This widens Q1. **Open:** parts of WebKit are under the LGPL (read on the project's licence page on 2026-12-29, Q1 in T6.4), which is not on 6.4's list, so the owner decides on its licence before it is installed. Playwright's WebKit is not the same as Safari, so a real iPhone and iPad are tried in slice 7, before any release |
 
+T6.4 asks the owner about two points where slice 1 would differ from this document: the weather
+strip on Discover (section 5; Q2 there) and `GET /places` (section 6.2; Q5 there). Until the owner
+answers, this document stands.
+
 ## 14. Sources (accessed 2026-12-15)
 
 Framework and library facts:
