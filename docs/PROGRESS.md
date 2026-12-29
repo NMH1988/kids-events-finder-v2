@@ -24,6 +24,7 @@ Keep the entry short and record what the code does not say: decisions, gotchas, 
 
 ## Entries
 
+- [2026-12-29 · T6.3 Python lock file: CI installs exactly the versions tested and licence-checked · PR #44 (closes #36)](progress/2026-12-29-T6.3.md)
 - [2026-12-15 · T6.1 v2 skeleton: FastAPI meta endpoint, TanStack Start notice page, Caddy headers, CI · PR #4 (closes #1)](progress/2026-12-15-T6.1-2.md)
 - [2026-12-29 · T6.4 Phone, tablet and desktop layouts, WebKit in CI, slice 1: ticket and criteria · PR #42 (refs #43)](progress/2026-12-29-T6.4.md)
 - [2026-12-18 · T1.14 Per-reviewer shell command allowlist instead of the shell tripwire · PR #38 (closes #34)](progress/2026-12-18-T1.14.md)

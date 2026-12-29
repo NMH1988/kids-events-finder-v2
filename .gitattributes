@@ -14,3 +14,5 @@ data/licence_decisions.json text eol=lf
 data/audit_exceptions.json text eol=lf
 *.caddy text eol=lf
 Caddyfile text eol=lf
+uv.lock text eol=lf
+requirements/** text eol=lf

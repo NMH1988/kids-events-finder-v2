@@ -173,7 +173,7 @@ def test_pinned_python_packages_with_a_decision_use_a_decided_version():
         if entry["ecosystem"] == "python":
             name = re.sub(r"[-_.]+", "-", entry["package"]).lower()
             decided.setdefault(name, set()).add(entry["version"])
-    assert {"numpy", "regex", "tokenizers", "tqdm"} <= pins.keys()
+    assert "chromadb" in pins  # the pattern above still reads the pins
     wrong = {
         name: pins[name] for name in pins.keys() & decided.keys() if pins[name] not in decided[name]
     }
