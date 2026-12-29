@@ -16,6 +16,14 @@
       "reason": "orjson comes in only through chromadb and langsmith; the app's own code and the API never call it (FastAPI uses the standard json module, LangSmith tracing is forced off in src/llm.py, LEGAL 2.10). In chromadb 1.5.9 only its HTTP client and server modules import orjson (chromadb/api/fastapi.py, async_fastapi.py, base_http_client.py, server/fastapi), which the embedded client does not load; request bodies to our API reach Pydantic, not orjson (checked in the installed packages on 2026-12-15). No fixed version on PyPI on 2026-12-15 (3.13.0 is the newest).",
       "decided_on": "2026-12-15",
       "review_by": "2027-01-15"
+    },
+    {
+      "package": "pillow",
+      "version": "13.0.0",
+      "ids": ["GHSA-rr9w-vmjp-9cg9", "CVE-2026-137940"],
+      "reason": "The advisory is in pillow's ImageMath module: an integer divide or modulo on a crafted image can crash the process. pillow comes in only through streamlit; the app's own code never imports it, takes no image from anyone and shows none, and no installed package except pillow itself names ImageMath (searched in the installed packages on 2026-12-29). No fixed version on PyPI on 2026-12-29 (13.0.0 is the newest).",
+      "decided_on": "2026-12-29",
+      "review_by": "2027-01-15"
     }
   ]
 }
