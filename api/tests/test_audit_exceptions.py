@@ -71,10 +71,13 @@ def test_text_that_is_not_an_advisory_id_fails():
 def test_committed_file_is_valid_and_names_the_owner_decision():
     """The repository's list loads, every entry is well formed and carries its reason."""
     entries = ae.load()
-    assert {e["package"] for e in entries} == {"chromadb", "orjson"}
+    assert {e["package"]: e["decided_on"] for e in entries} == {
+        "chromadb": "2026-12-15",
+        "orjson": "2026-12-15",
+        "pillow": "2026-12-29",
+    }
     for e in entries:
         assert all(ae.ADVISORY_ID.match(i) for i in e["ids"])
-        assert e["decided_on"] == "2026-12-15"
         assert datetime.date.fromisoformat(e["review_by"]) > TODAY
         assert len(e["reason"]) > 80
 
