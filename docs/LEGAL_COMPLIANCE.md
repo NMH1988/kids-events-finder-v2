@@ -209,12 +209,13 @@ The users are parents, but the app handles data about children, who are speciall
   record (its hash, creation day, and the last day it was used with that day's step count, replaced
   on its next use on a later day; T3.3) is kept while the code is active and deleted when the owner
   revokes it, and a browser session's code hash and own count live only in that session's server
-  memory; logs never contain message content, ages, budgets, keys or invite codes. **v2 (T6.1):** there are no access logs, so no request
-  line with a query string such as `?age=` is ever written: uvicorn runs with `access_log=False`
-  and no WebSocket protocol (`ws="none"`, whose lines carry
-the path and query of an upgrade) (`api/serve.py`), no Caddy site has a `log` directive, and Caddy's default logger drops handler
-  errors (`exclude http.log.error`), whose lines carry the request URI; the end-to-end test
-  checks the uvicorn and Caddy output, also with the API stopped.
+  memory; logs never contain message content, ages, budgets, keys or invite codes. **v2 (T6.1):**
+  there are no access logs, so no request line with a query string such as `?age=` is ever
+  written: uvicorn runs with `access_log=False` and without a WebSocket protocol (`ws="none"`,
+  because that protocol logs the path and query of an upgrade request; `api/serve.py`, tested in
+  `api/tests/test_launch.py`), no Caddy site has a `log` directive, and Caddy's default logger
+  drops handler errors (`exclude http.log.error`), whose lines carry the request URI; the
+  end-to-end test checks the uvicorn and Caddy output, also with the API stopped.
 - **2.8 Data subject rights.** Parents can delete their data (and export it where stored on the
   server) without contacting support. Long-term memory (T5.11) is listed in the sidebar and deleted
   with "Forget everything", which is offered whenever something is remembered, also while the

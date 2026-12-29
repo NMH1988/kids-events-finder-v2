@@ -48,4 +48,5 @@ def test_a_websocket_upgrade_leaves_no_query_string_in_the_logs(caplog):
     finally:
         server.should_exit = True
         thread.join(timeout=10)
+    assert "Unsupported upgrade request" in caplog.text  # the log is captured
     assert "age=" not in caplog.text
