@@ -459,10 +459,10 @@ slice 6, a native app only later.
 
 | # | Question | Decision |
 |---|---|---|
-| Q6 | Is Chromium enough for the browser tests (Q1)? | No: Safari on iPhone and iPad runs on WebKit, so CI also installs Playwright's WebKit from slice 1 (T6.4). This widens Q1. **Open:** parts of WebKit are under the LGPL (read on the project's licence page on 2026-12-29, Q1 in T6.4), which is not on 6.4's list, so the owner decides on its licence before it is installed. Playwright's WebKit is not the same as Safari, so a real iPhone and iPad are tried in slice 7, before any release |
+| Q6 | Is Chromium enough for the browser tests (Q1)? | No: Safari on iPhone and iPad runs on WebKit, so CI also installs Playwright's WebKit from slice 1 (T6.4). This widens Q1. Parts of WebKit are under the LGPL (read on the project's licence page on 2026-12-29), which is not on 6.4's list: the owner allows it as a CI test tool only, unmodified and never shipped (Q1 in T6.4). Playwright's WebKit is not the same as Safari, so a real iPhone and iPad are tried in slice 7, before any release |
 
-T6.4's draft differs from this document in these points; until the owner approves it, this document
-stands: the weather strip on Discover gets a ticket of its own (section 5; Q2 there); "Ideas to
+**Decided by the owner on 2026-12-29 with T6.4**, whose slice 1 differs from sections 5 and 6 in
+these points (T6.4 updates those sections when it is built): the weather strip on Discover gets a ticket of its own (section 5; Q2 there); "Ideas to
 start with" replaces "This weekend", since the data holds no dates; the greeting names no city, and
 "Ask for ideas", Ask and Trip appear only with their slices; Places is prerendered from a file
 exported from `src/knowledge.py`, and a place page is `/place/<id>`; the browser filters, so

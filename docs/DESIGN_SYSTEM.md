@@ -117,12 +117,12 @@ the device's name or User-Agent, so a tablet in split view gets the phone layout
 | Layout | Window width | Navigation | Place cards | Filters | Ask |
 |---|---|---|---|---|---|
 | **Phone** | under 768 px | Bottom tab bar | 1 column | In a sheet | Chat only; the trip plan follows in the chat |
-| **Tablet** | 768-1023 px | Narrow side rail | 2 columns | Set in the ticket that builds the screen | Chat only, as on the phone |
-| **Desktop**, also a tablet held sideways | from 1024 px | Side rail | 3 columns | Set in the ticket that builds the screen | The chat and the trip plan may stand side by side |
+| **Tablet** | 768-1023 px | Narrow side rail | 2 columns | In a bar above the cards | Chat only, as on the phone |
+| **Desktop**, also a tablet held sideways | from 1024 px | Side rail | 3 columns | In a bar above the cards | The chat and the trip plan may stand side by side |
 
-The filters on the tablet and the desktop are Q4 of T6.4. A phone held sideways can be wide enough
+The filter bar is the owner's decision Q4 in T6.4. A phone held sideways can be wide enough
 for the tablet layout but is only about 390 px high, so the rail and the first card must fit there
-too (added after review round 1 of PR #42; the owner confirms it with T6.4).
+too (added after review round 1 of PR #42, approved by the owner on 2026-12-29 with T6.4).
 
 Two rules for every screen:
 
