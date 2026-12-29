@@ -243,10 +243,10 @@ The users are parents, but the app handles data about children, who are speciall
   **Python installs (T6.3):** CI and the owner's computer install only the versions and file hashes
   in `uv.lock` (the CI tools: `requirements/ci-tools.txt`), from wheels only, and CI fails when any
   other package or version is installed (`scripts/check_installed_lock.py`) or an installed package
-  is required by none of the others (`scripts/check_installed_reasons.py`). These checks find a
-  mistake or a quiet package, not one whose start-up code already changed the runner, so the owner
-  reads every change to the two lists before merging it. One exception: the pip
-  that installs the app comes with the runner's or the computer's Python, not from the lock. A new
+  is required by none of the others (`scripts/check_installed_reasons.py`). One exception: the pip
+  that installs the app comes with the runner's or the computer's Python, not from the lock. Limit:
+  these checks find a mistake or a quiet package, not one whose start-up code already changed the
+  runner; against that only a look at the change to the two lists helps. A new
   release waits three days (`[tool.uv]` `exclude-newer`, owner decision 2026-12-30), like npm's.
   pip-audit also audits the CI tools, without exceptions (owner decision 2026-12-30).
   In development (T1.7), Claude Code's file tools (Read, Edit, Write, MultiEdit, NotebookEdit, Grep,
