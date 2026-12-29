@@ -200,6 +200,56 @@
       "decision": "allowed",
       "decided_on": "2026-12-15",
       "reason": "CNRI-Python is not on 6.4's list (the CNRI License Agreement for Python 1.6.1, read on 2026-12-15). Owner decision 2026-12-15 (T2.2): accepted with all its parts; the full record, its bundled parts per wheel and the duties for copies are in docs/LEGAL_COMPLIANCE.md 6.4. This entry covers only the declared expression; another platform's wheel bundles other parts and is read on its own."
+    },
+    {
+      "ecosystem": "python",
+      "package": "defusedxml",
+      "version": "0.7.1",
+      "licence": "PSFL",
+      "source": "License",
+      "decision": "allowed",
+      "decided_on": "2026-12-29",
+      "reason": "PSF licence version 2, read in the wheel's LICENSE; the metadata uses the short name PSFL. Only in the CI tools environment (requirements/ci-tools.txt), never installed with the app. Owner decision 2026-12-29 (T6.3)."
+    },
+    {
+      "ecosystem": "python",
+      "package": "markdown-it-py",
+      "version": "4.4.0",
+      "licence": "MIT License",
+      "source": "classifier",
+      "decision": "allowed",
+      "decided_on": "2026-12-29",
+      "reason": "MIT, read in the wheel's LICENSE and LICENSE.markdown-it; named only by a classifier. The app's own lock keeps 4.3.0. Only in the CI tools environment (requirements/ci-tools.txt), never installed with the app. Owner decision 2026-12-29 (T6.3)."
+    },
+    {
+      "ecosystem": "python",
+      "package": "pip_api",
+      "version": "0.0.35",
+      "licence": "Apache Software License",
+      "source": "classifier",
+      "decision": "allowed",
+      "decided_on": "2026-12-29",
+      "reason": "Apache-2.0, read in the wheel's LICENSE; named only by a classifier. Only in the CI tools environment (requirements/ci-tools.txt), never installed with the app. Owner decision 2026-12-29 (T6.3)."
+    },
+    {
+      "ecosystem": "python",
+      "package": "pip_audit",
+      "version": "2.10.1",
+      "licence": "Apache Software License",
+      "source": "classifier",
+      "decision": "allowed",
+      "decided_on": "2026-12-29",
+      "reason": "Apache-2.0, read in the wheel's LICENSE; named only by a classifier. Only in the CI tools environment (requirements/ci-tools.txt), never installed with the app. Owner decision 2026-12-29 (T6.3)."
+    },
+    {
+      "ecosystem": "python",
+      "package": "tomli_w",
+      "version": "1.2.0",
+      "licence": "MIT License",
+      "source": "classifier",
+      "decision": "allowed",
+      "decided_on": "2026-12-29",
+      "reason": "MIT, read in the wheel's LICENSE; named only by a classifier. Only in the CI tools environment (requirements/ci-tools.txt), never installed with the app. Owner decision 2026-12-29 (T6.3)."
     }
   ],
   "pending": []

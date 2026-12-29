@@ -86,14 +86,22 @@ Python 3.14 · Streamlit · LangChain / LangGraph (`interrupt`, checkpointer, `T
 ## Run it locally
 
 ```powershell
+# uv, in an environment of its own; it only reads uv.lock here
+$tools = "$HOME\.venvs\kof-tools"
+python -m venv $tools
+& $tools\Scripts\python -m pip install --require-hashes --no-deps --only-binary :all: -r requirements\ci-tools.txt
+& $tools\Scripts\uv export --frozen --offline --no-emit-project --extra dev -o "$env:TEMP\kof-requirements.txt" > $null
+# the app, exactly the locked versions
 python -m venv .venv
-.venv\Scripts\python.exe -m pip install -e ".[dev]"
+.venv\Scripts\python.exe -m pip install --require-hashes --no-deps --only-binary :all: -r "$env:TEMP\kof-requirements.txt"
+.venv\Scripts\python.exe -m pip install --no-deps --no-build-isolation -e .
 copy .streamlit\secrets.toml.example .streamlit\secrets.toml   # then add your keys
 .venv\Scripts\python.exe -m scripts.build_index                 # embeds the knowledge base
 .venv\Scripts\python.exe -m scripts.invite_codes create         # prints a chat invite code once
 .venv\Scripts\streamlit.exe run app.py
 ```
 
+- `uv.lock` holds every package version with its file hashes, for CPython 3.14 on Windows and Linux (x86-64), the two systems the app is tested on. On another system (macOS, ARM) the lock names no packages; the direct dependencies are in `pyproject.toml`, untested there. To change a version, edit `pyproject.toml` and run `uv lock`, or `uv lock --upgrade-package <name>`; the licence check then has to pass (`CLAUDE.md`, Commands).
 - `OPENROUTER_API_KEY` is required for the chat and the index. `TICKETMASTER_API_KEY` is optional (free at developer.ticketmaster.com); without it, live event search is off.
 - Without any key, the Browse tab still works.
 - The chat asks for an invite code (also locally): the app stores only its hash and counts the model steps per code and per browser session each day (limits in `src/config.py`). `python -m scripts.invite_codes list` shows the codes by short id, `revoke <id>` withdraws one.

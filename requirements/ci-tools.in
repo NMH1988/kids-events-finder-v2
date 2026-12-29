@@ -1,0 +1,6 @@
+# Tools CI installs into their own environment, never the app's (T6.3): pip installs, uv exports
+# uv.lock offline, pip-audit looks up known vulnerabilities (in CI only). A change here is a
+# dependency upgrade (LEGAL 6.4): re-resolve requirements/ci-tools.txt (CLAUDE.md, Commands).
+pip==26.3.1
+pip-audit==2.10.1
+uv==0.13.16

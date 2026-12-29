@@ -14,13 +14,13 @@ concurrency:
 
 env:
   # CI tools, pinned (LEGAL 6.4, T6.1): Node.js (MIT), pnpm (MIT; 10.x runs on Node.js, see
-  # package.json), Caddy (Apache-2.0) with the SHA-512 from its release's checksum file,
-  # pip-audit (Apache-2.0). The Playwright Chromium build comes with @playwright/test's pin.
+  # package.json), Caddy (Apache-2.0) with the SHA-512 from its release's checksum file. The
+  # Python tools (pip, uv, pip-audit) are pinned with hashes in requirements/ci-tools.txt (T6.3).
+  # The Playwright Chromium build comes with @playwright/test's pin.
   NODE_VERSION: "26.15.0"
   PNPM_VERSION: "10.34.10"
   CADDY_VERSION: "2.11.9"
   CADDY_SHA512: "0e85544340290a16ce4bfb76fe7d65e9de1bf3a6e67f5ccfff30b30d27ea4c73e078077b7bf3e58ae60b6b12e44327705287059c775bca5782e8ee85ea7edd75"
-  PIP_AUDIT_VERSION: "2.10.1"
 
 jobs:
   lint-and-test:
@@ -35,7 +35,7 @@ jobs:
         with:
           python-version-file: .python-version
           cache: pip
-          cache-dependency-path: pyproject.toml
+          cache-dependency-path: uv.lock
 
       - uses: actions/setup-node@v5
         with:
@@ -43,8 +43,22 @@ jobs:
           # v5 would read packageManager and set up pnpm's cache before pnpm is installed.
           package-manager-cache: false
 
-      - name: Install Python packages
-        run: python -m pip install -e ".[dev]"
+      - name: CI tools in their own environment (hashed list)
+        run: |
+          python -m venv "$RUNNER_TEMP/tools"
+          "$RUNNER_TEMP/tools/bin/python" -m pip install --require-hashes --no-deps --only-binary :all: -r requirements/ci-tools.txt
+          "$RUNNER_TEMP/tools/bin/python" -m pip freeze --all > "$RUNNER_TEMP/tools-freeze.txt"
+          python -m scripts.check_installed_lock requirements/ci-tools.txt "$RUNNER_TEMP/tools-freeze.txt"
+
+      - name: Install Python packages (exactly uv.lock)
+        # The export reads uv.lock only; the project itself is built by the locked setuptools.
+        run: |
+          "$RUNNER_TEMP/tools/bin/uv" export --frozen --offline --no-emit-project --extra dev --output-file "$RUNNER_TEMP/app-requirements.txt" > /dev/null
+          python -m pip install --require-hashes --no-deps --only-binary :all: -r "$RUNNER_TEMP/app-requirements.txt"
+          python -m pip install --no-deps --no-build-isolation -e .
+          python -m pip check
+          python -m pip freeze --exclude-editable > "$RUNNER_TEMP/app-freeze.txt"
+          python -m scripts.check_installed_lock "$RUNNER_TEMP/app-requirements.txt" "$RUNNER_TEMP/app-freeze.txt"
 
       - name: Install pnpm and the npm packages (lockfile only, install scripts off)
         run: |
@@ -90,18 +104,17 @@ jobs:
         run: |
           pnpm licenses list --json > "$RUNNER_TEMP/npm-licences.json"
           python -m scripts.check_licences --npm-json "$RUNNER_TEMP/npm-licences.json"
+          # The tools environment has its own packages, judged by the same allowlist.
+          "$RUNNER_TEMP/tools/bin/python" -m scripts.check_licences
 
       - name: pip-audit (known vulnerabilities in the Python packages)
-        # pip-audit runs from its own environment, so its dependencies stay out of the app's.
+        # pip-audit runs from the tools environment, so its dependencies stay out of the app's.
         run: |
-          python -m pip freeze --exclude-editable > "$RUNNER_TEMP/requirements.txt"
-          python -m venv "$RUNNER_TEMP/audit"
-          "$RUNNER_TEMP/audit/bin/pip" install --quiet "pip-audit==${PIP_AUDIT_VERSION}"
           # Only the advisories the owner reviewed in data/audit_exceptions.json are skipped; the
           # script fails when an exception's version or review date no longer holds.
           python -m scripts.audit_exceptions > "$RUNNER_TEMP/audit-ignore.txt"
           mapfile -t IGNORE < "$RUNNER_TEMP/audit-ignore.txt"
-          "$RUNNER_TEMP/audit/bin/pip-audit" -r "$RUNNER_TEMP/requirements.txt" --no-deps --disable-pip --progress-spinner off "${IGNORE[@]}"
+          "$RUNNER_TEMP/tools/bin/pip-audit" -r "$RUNNER_TEMP/app-freeze.txt" --no-deps --disable-pip --progress-spinner off "${IGNORE[@]}"
 
       - name: Install Caddy (release binary, checksum verified)
         run: |

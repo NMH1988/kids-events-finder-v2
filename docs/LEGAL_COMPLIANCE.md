@@ -240,6 +240,9 @@ The users are parents, but the app handles data about children, who are speciall
   the text box, so the privacy check stays fast. **v2 (T6.1):** request bodies on `/api` are
   limited to `config.API_MAX_BODY_BYTES` (64 KiB) both at Caddy (`request_body`) and in FastAPI
   (`api/app/security/requests.py`); the API answers with fixed error types only. Known vulnerabilities in Python packages fail CI (`pip-audit`), except the owner's reviewed exceptions in `data/audit_exceptions.json` (per package version, with the reason and a review date).
+  **Python installs (T6.3):** CI and the owner's computer install only the versions and file hashes
+  in `uv.lock` (the CI tools: `requirements/ci-tools.txt`), from wheels only, and CI fails when any
+  other package or version is installed (`scripts/check_installed_lock.py`).
   In development (T1.7), Claude Code's file tools (Read, Edit, Write, MultiEdit, NotebookEdit, Grep,
   Glob) cannot open the key files or stored user data (`.streamlit/secrets.toml`, `.env` and
   `.env.*` but `.env.example`, `~/.streamlit/`, `data/feedback/`, `data/eval_runs/`, `data/memory/`,
@@ -399,8 +402,8 @@ The users are parents, but the app handles data about children, who are speciall
   A link the parent clicks is not a load. Today nothing in `app.py`, `views/` or
   `.streamlit/config.toml` loads from another host. Streamlit itself can add such loads, so the PR
   that upgrades Streamlit re-checks this rule in its Legal check, next to the licence check of
-  6.4; a Dependabot PR has no Legal check, so the owner adds that re-check as a PR comment before
-  merging it. Adding an outside asset is an owner decision and updates this file
+  6.4; a Dependabot PR for `uv.lock` or `requirements/ci-tools.txt` is not merged: the owner redoes
+  the bump in an own PR, whose Legal check holds that re-check (T6.3). Adding an outside asset is an owner decision and updates this file
   first. Legal basis: the load is a transfer of personal data (the IP address) under GDPR
   Art. 6(1) and, for hosts outside the EU, Art. 44 ff. (see 2.2, 2.5); if the outside host also
   sets or reads cookies, § 25 TDDDG and 3.1 apply too. It sits here next to 3.1 because it is the
@@ -473,7 +476,17 @@ Affiliate links are **off** in the Capstone version. Before they are switched on
   decisions recorded per package and version in `data/licence_decisions.json` (the first ones on
   2026-12-15; numpy, pillow and regex as decided in T2.2, below, for their declared expressions);
   anything else fails. The parts a wheel bundles are not in the declared expression, so they stay
-  with T2.2's records below and T2.3's offline listing.
+  with T2.2's records below and T2.3's offline listing. **Python versions (T6.3):** `uv.lock` names
+  the app's packages and `requirements/ci-tools.txt` the CI tools (pip, uv, pip-audit and theirs);
+  a change to either file is a dependency upgrade under this rule, and the check runs on both
+  environments. A Dependabot PR for either file is superseded by the owner's own PR.
+  **setuptools 84.2.1 (owner decision 2026-12-29, T6.3):** the build backend, MIT, in the `dev` extra.
+  Its wheel bundles autocommand 2.2.2 under **LGPL-3.0**, which is not on the list above; only two
+  helper scripts inside setuptools (`jaraco/text/show-newlines.py`, `strip-prefix.py`) import it.
+  Accepted for this version only, as a build tool in CI and on the owner's computer, unmodified and
+  not shipped with a copy of the app; anything that hands out an installed environment (a Docker
+  image, for example) leaves setuptools out or is decided first. Its other bundled packages are MIT,
+  Apache-2.0 or "Apache-2.0 OR BSD-2-Clause" (read offline from the wheel, 2026-12-29).
   **Licence records of numpy, pillow and regex (owner decisions 2026-12-15, T2.2).** These three
   indirect dependencies declare licence expressions that are not on the list above word for word,
   and their wheels bundle parts that the expressions do not name. The records below cover only the
@@ -540,7 +553,8 @@ Affiliate links are **off** in the Capstone version. Before they are switched on
   - **Rule for new versions:** these decisions hold only for the versions and wheel tag named. A new
     version of numpy, pillow or regex, seen in the licence listing or after `.venv` is rebuilt, has
     its licence files, SBOM and bundled parts read again and its record updated before the decision
-    carries over; a wheel for another platform (CI's Linux wheels, a deployment) bundles other parts
+    carries over (`tests/test_python_lock.py` fails when a decided package moves in the lock to a
+    version without a decision, T6.3); a wheel for another platform (CI's Linux wheels, a deployment) bundles other parts
     and is read on its own ("Before a public deployment").
   - **No licence joins the general list above** (owner decision 2026-12-15): MIT-CMU, NCSA, 0BSD,
     Zlib, CC0-1.0, CNRI-Python, IJG, FTL, libpng-2.0, libtiff and the rest are accepted only as
@@ -725,7 +739,8 @@ Capstone demo with synthetic data.
       Microsoft's C++ runtime terms) are added by the owner by hand.
 - [ ] Read the licence files and bundled parts again for the wheels of the deployment platform
       (the records in 6.4 cover the Windows wheels checked; Linux wheels bundle other libraries),
-      and run T2.3's listing there.
+      and run T2.3's listing there. Keep setuptools (it bundles an LGPL-3.0 part, 6.4) out of
+      anything handed out, such as a Docker image, or decide it first.
 - [ ] Lawyer: does offering the hosted app count as making the program available (§ 69c UrhG),
       so that the copy duties of 6.4 apply without handing out a copy? Are the FreeType and Berkeley
       credits owed for use as well as for copies (6.4), and where must they then appear in the
