@@ -201,6 +201,20 @@ def test_bytes_pip_could_read_differently_are_refused(tmp_path, capsys, data):
     assert cil.main([str(path), str(freeze)]) == 1
 
 
+@pytest.mark.parametrize(
+    "requirement", ["a==1.zip", "a==1.tar.gz", "a-1-0==0-py3-none-any.whl", "a==1+x.zip", "a==1!2"]
+)
+def test_a_version_pip_could_read_as_an_archive_is_refused(requirement):
+    """Only a plain release, pre, post or dev version is a pin."""
+    assert cil.parse_requirements(f"{requirement} {HASH}\n")[1]
+
+
+@pytest.mark.parametrize("version", ["1", "2026.11.20", "1.0rc1", "1.0.post2", "1.0a1.dev3"])
+def test_the_usual_version_forms_are_accepted(version):
+    """Pre, post and dev releases stay readable."""
+    assert cil.parse_requirements(f"a=={version} {HASH}\n") == ({"a": {version}}, [])
+
+
 def test_plain_lf_crlf_and_tabs_are_accepted():
     """The bytes uv writes are read."""
     assert cil.refusals(b"# x\r\n#   y\r\na==1 \\\r\n\t--hash=x\n# coding: far down\n") == []

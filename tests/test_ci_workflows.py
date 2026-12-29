@@ -27,7 +27,7 @@ CHECKS = {
     "scripts.check_licences",
     "scripts.audit_exceptions",
 }
-ENV_NAME = r"(?:PIP_\w*|UV_\w*|PYTHONPATH|PYTHONSTARTUP)"
+ENV_NAME = r"(?:PIP_\w*|UV_\w*|PYTHONPATH|PYTHONSTARTUP|BASH_ENV|ENV|PATH)"
 # A variable assigned (also into GITHUB_ENV) or exported by a script; `${NAME}` only reads it.
 ENV_SET = re.compile(
     rf"(?<![\w${{.-]){ENV_NAME}(?=\+?=|<<)"
@@ -35,7 +35,20 @@ ENV_SET = re.compile(
 )
 # What lets a step go on, or skip a command, although one failed.
 SOFT_OPERATORS = {"||", "&&", "|", "|&", "&"}
-SOFT_WORDS = {"if", "elif", "while", "until", "!", "trap", "true", ":"}
+# A step is sensitive when its script names one of these anywhere, also inside quotes.
+SENSITIVE = re.compile(
+    r"(?<![\w-])(?:pip[0-9.]*|pipx|uvx?|pip-audit|ensurepip)(?![\w-])|scripts\.(?:check|audit)_"
+)
+# All a sensitive step may run: these programs, and the four assignments of site directories.
+ALLOWED_PROGRAMS = {
+    "python",
+    f"{TOOLS}/bin/python",
+    f"{TOOLS}/bin/uv",
+    f"{TOOLS}/bin/pip-audit",
+    "pnpm",
+    "mapfile",
+}
+SITE_ASSIGNMENT = re.compile(r"(?:app|tools)_(?:purelib|platlib)=\$\(.*\)", re.DOTALL)
 
 
 def commands(workflow: str) -> list[list[str]]:
@@ -237,25 +250,32 @@ def is_sensitive(command: list[str]) -> bool:
     )
 
 
+def is_sensitive_script(script: str) -> bool:
+    """Return True for a script that names an installer, a check or the audit."""
+    return any(SENSITIVE.search(" ".join(words_of(line))) for line in script_lines(script)) or any(
+        is_sensitive(command) for command in script_commands(script)
+    )
+
+
+def is_allowed(command: list[str]) -> bool:
+    """Return True for a command a sensitive step may run."""
+    if len(command) == 1 and SITE_ASSIGNMENT.fullmatch(command[0]):
+        return True
+    return command[0] in ALLOWED_PROGRAMS
+
+
 def softening(script: str) -> list[str]:
-    """Return how a script could go on after one of its commands failed."""
+    """Return what a sensitive script runs beyond the allow list, or could hide a failure with."""
     found = []
     for line in script_lines(script):
         words = words_of(line)
         found += sorted(SOFT_OPERATORS & set(words))
-        for command in split_line(line):
-            turns_off = command[0] == "set" and any(w.startswith("+") for w in command[1:])
-            if command[0] in SOFT_WORDS or command[:2] == ["exit", "0"] or turns_off:
-                found.append(" ".join(command))
+        found += [word for word in words if word.startswith(("<(", ">("))]
+        found += [" ".join(c) for c in split_line(line) if not is_allowed(c)]
         for word in words:
             inner = [c for part in substitutions(word) for c in split_line(part)]
             found += [f"$({' '.join(c)})" for c in inner if is_sensitive(c)]
     return found
-
-
-def default_run(mapping: dict) -> dict:
-    """Return the `defaults.run` settings of a workflow or job."""
-    return (mapping.get("defaults") or {}).get("run") or {}
 
 
 def softened(workflow: str) -> list[str]:
@@ -265,13 +285,32 @@ def softened(workflow: str) -> list[str]:
     for name, job in data["jobs"].items():
         for step in job.get("steps", []):
             script = step.get("run", "")
-            if not any(is_sensitive(command) for command in script_commands(script)):
+            if not is_sensitive_script(script):
                 continue
-            keys = [k for k in ("continue-on-error", "if", "shell") if k in step]
+            keys = sorted(set(step) - {"name", "run"})
             keys += [f"job {k}" for k in ("continue-on-error", "if") if k in job]
-            keys += ["default shell" for d in (data, job) if "shell" in default_run(d)]
             where = f"{name}, {step.get('name', script.strip())}"
             found += [f"{where}: {problem}" for problem in keys + softening(script)]
+    return found
+
+
+def refused_keys(workflow: str) -> list[str]:
+    """Return the keys no workflow may use: they move, re-shell or filter away the checks."""
+    data = yaml.safe_load(workflow)
+    events = data.get("on", data.get(True))
+    found = []
+    if isinstance(events, dict):
+        for event, options in events.items():
+            found += [
+                f"on.{event}.{key}"
+                for key in ("paths", "paths-ignore", "branches-ignore")
+                if key in (options or {})
+            ]
+    mappings = [data]
+    for job in data["jobs"].values():
+        mappings += [job, *job.get("steps", [])]
+    for mapping in mappings:
+        found += [key for key in ("defaults", "working-directory") if key in mapping]
     return found
 
 
@@ -299,9 +338,11 @@ def config_files(root: Path) -> list[str]:
     return [name for name in ("uv.toml", "pip.conf", "pip.ini") if (root / name).exists()]
 
 
-@pytest.mark.parametrize("check", [uv_problems, install_problems, softened, environment_problems])
+@pytest.mark.parametrize(
+    "check", [uv_problems, install_problems, softened, environment_problems, refused_keys]
+)
 def test_every_workflow_passes_every_rule(check):
-    """The uv, pip, softening and variable rules hold in each workflow file."""
+    """The uv, pip, softening, variable and key rules hold in each workflow file."""
     for path in workflow_files():
         assert check(path.read_text(encoding="utf-8")) == [], path.name
 
@@ -329,6 +370,12 @@ def test_no_pip_or_uv_settings_file(tmp_path):
         "! pip-audit -r x",
         'echo "$(python -m scripts.audit_exceptions)"',
         "pip-audit -r x; exit 0",
+        "exit\npython -m pip check",
+        "for x in; do python -m pip check; done",
+        "check() {\npython -m pip check\n}",
+        'bash -c "pip install foo"',
+        "mapfile -t X < <(python -m pip check)",
+        "app_purelib=x bash -c 'python -m pip check'",
     ],
 )
 def test_a_softened_command_is_found(script):
@@ -337,19 +384,44 @@ def test_a_softened_command_is_found(script):
 
 
 @pytest.mark.parametrize(
-    "extra", [{"continue-on-error": True}, {"if": "always()"}, {"shell": "bash {0}"}]
+    "extra",
+    [{"continue-on-error": True}, {"if": "always()"}, {"shell": "bash {0}"}, {"env": {"A": "b"}}],
 )
-def test_a_softened_step_job_or_default_is_found(extra):
-    """The same keys on the step or its job, and a default shell, are problems."""
+def test_a_sensitive_step_has_only_a_name_and_a_script(extra):
+    """Any other key on the step is a problem."""
     step = {"run": "python -m pip check"}
-    job = {"steps": [step]}
     assert softened(yaml.safe_dump({"jobs": {"j": {"steps": [step | extra]}}}))
-    if "shell" in extra:
-        defaults = {"defaults": {"run": extra}}
-        assert softened(yaml.safe_dump({"jobs": {"j": job | defaults}}))
-        assert softened(yaml.safe_dump(defaults | {"jobs": {"j": job}}))
-    else:
-        assert softened(yaml.safe_dump({"jobs": {"j": job | extra}}))
+
+
+@pytest.mark.parametrize("extra", [{"continue-on-error": True}, {"if": "always()"}])
+def test_a_job_that_may_be_skipped_or_fail_is_found(extra):
+    """The same holds for the job of a sensitive step."""
+    job = {"steps": [{"run": "python -m pip check"}]} | extra
+    assert softened(yaml.safe_dump({"jobs": {"j": job}}))
+
+
+@pytest.mark.parametrize(
+    "workflow",
+    [
+        "on: {push: {paths: [a]}}\njobs: {}",
+        "on: {pull_request: {paths-ignore: [docs/**]}}\njobs: {}",
+        "on: {push: {branches-ignore: [x]}}\njobs: {}",
+        "defaults: {run: {shell: 'bash {0}'}}\njobs: {}",
+        "jobs: {j: {defaults: {run: {shell: sh}}, steps: []}}",
+        "jobs: {j: {steps: [{run: echo, working-directory: x}]}}",
+    ],
+)
+def test_a_refused_key_is_found(workflow):
+    """Filtered triggers, default shells and moved working directories are problems."""
+    assert refused_keys(workflow)
+
+
+@pytest.mark.parametrize("name", ["BASH_ENV", "ENV", "PATH"])
+def test_a_shell_variable_is_found(name):
+    """Variables that change what a shell runs are problems."""
+    workflow = {"env": {name: "x"}, "jobs": {}}
+    assert environment_problems(yaml.safe_dump(workflow))
+    assert environment_problems(workflow_with(f"export {name}=x"))
 
 
 def test_a_step_that_checks_nothing_may_use_a_pipe():

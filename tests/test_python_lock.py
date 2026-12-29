@@ -227,6 +227,36 @@ def test_uv_settings_limit_the_platforms_and_forbid_builds_and_downloads():
     assert settings["python-downloads"] == "never"
 
 
+def test_uv_has_no_other_setting_and_the_lock_no_other_option():
+    """A new [tool.uv] key or lock option (an index, an override) needs a look."""
+    assert set(PROJECT["tool"]["uv"]) == {
+        "environments",
+        "required-environments",
+        "no-build",
+        "python-downloads",
+        "exclude-newer",
+    }
+    assert set(LOCK["options"]) == {"exclude-newer", "exclude-newer-span"}
+
+
+def test_the_lock_has_no_pip_and_only_colorama_for_windows_alone():
+    """pip is the runner's own; CI on Linux never installs a Windows-only entry."""
+    assert "pip" not in PACKAGES
+    assert reachable("windows") - reachable("linux") == {"colorama"}
+
+
+def test_every_ci_tool_is_installed_on_linux():
+    """No line of requirements/ci-tools.txt is skipped by CI's marker."""
+    text = (ROOT / "requirements" / "ci-tools.txt").read_text(encoding="utf-8")
+    lines = cil.logical_lines(text)
+    assert lines
+    for line in lines:
+        requirement = Requirement(line.split("--hash=")[0].strip())
+        assert requirement.marker is None or requirement.marker.evaluate(
+            ENVIRONMENTS["linux"] | PYTHON
+        ), line
+
+
 def requirement_key(requirement: Requirement, extra: str | None) -> tuple:
     """Return one direct dependency as a comparable tuple."""
     return (

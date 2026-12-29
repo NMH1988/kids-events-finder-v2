@@ -20,7 +20,10 @@ from pathlib import Path
 
 _NAME = r"[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?"
 _VERSION = r"[A-Za-z0-9][A-Za-z0-9.+!_-]*"
-_REQUIREMENT = re.compile(rf"({_NAME})\s*(?:\[[A-Za-z0-9._,\s-]*\])?\s*==\s*({_VERSION})")
+# Stricter in a list pip installs from: pip reads `name==1.0.zip`, or a wheel-like name, as a local
+# archive when such a file is in the working directory. So no epoch, local version or suffix.
+_PIN = r"[0-9]+(?:\.[0-9]+)*(?:(?:a|b|rc)[0-9]+)?(?:\.post[0-9]+)?(?:\.dev[0-9]+)?"
+_REQUIREMENT = re.compile(rf"({_NAME})\s*(?:\[[A-Za-z0-9._,\s-]*\])?\s*==\s*({_PIN})")
 _FROZEN = re.compile(rf"({_NAME})==({_VERSION})")
 _HASH = re.compile(r"--hash=sha256:[0-9a-fA-F]{64}")
 # pip's own patterns (pip/_internal/req/req_file.py): comments and encoding declarations.

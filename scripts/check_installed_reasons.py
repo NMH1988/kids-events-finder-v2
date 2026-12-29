@@ -10,6 +10,10 @@ Run this with the OTHER environment's interpreter, so no `.pth` start-up code of
 under check runs inside its own check. Markers are judged for the running interpreter, which is
 the same Python and system in CI. Needs `packaging`.
 
+The limit: a new package's start-up code could already have run in earlier steps, with the rights
+to change what this check reads. So it finds a mistake or a quiet package, not one that fights
+back; the owner's reading of the lock diff stays the last control.
+
 Run: python -m scripts.check_installed_reasons --path DIR [--path DIR]
      (--root "name[extra]" | --roots-file FILE) [--allow name]
 """
