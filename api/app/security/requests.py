@@ -136,4 +136,7 @@ class QuietErrors:
             logger.error("api_lifespan_error phase=%s type=%s", phase, type(exc).__name__)
             if not failed_sent:
                 # uvicorn stops on a failed startup and logs nothing more for an empty message.
-                await send({"type": f"lifespan.{phase}.failed", "message": ""})
+                try:
+                    await send({"type": f"lifespan.{phase}.failed", "message": ""})
+                except Exception as reply_exc:  # noqa: BLE001 - its context is the first error
+                    logger.error("api_lifespan_reply_failed type=%s", type(reply_exc).__name__)

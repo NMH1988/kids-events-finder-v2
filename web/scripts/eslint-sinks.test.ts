@@ -30,6 +30,10 @@ describe("raw HTML sinks", () => {
     "window.document.write(s);",
     "Document.parseHTMLUnsafe(s);",
     'new DOMParser().parseFromString(s, "text/html");',
+    'Object.assign(el, { "innerHTML": s });',
+    "el.setAttribute(`srcdoc`, s);",
+    'document["write"](s);',
+    'window["document"].writeln(s);',
   ];
   for (const code of planted) {
     it(`refuses ${code}`, async () => {

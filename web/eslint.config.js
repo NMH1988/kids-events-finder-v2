@@ -26,11 +26,16 @@ export default tseslint.config(
         },
         {
           selector:
-            "CallExpression[callee.object.name='Object'][callee.property.name='assign'] Property[key.name=/^(innerHTML|outerHTML|srcdoc|srcDoc)$/]",
+            "CallExpression[callee.object.name='Object'][callee.property.name='assign'] Property:matches([key.name=/^(innerHTML|outerHTML|srcdoc|srcDoc)$/], [key.value=/^(innerHTML|outerHTML|srcdoc|srcDoc)$/])",
           message: "No HTML properties through Object.assign.",
         },
         {
           selector: "CallExpression[callee.property.name=/^setAttribute(NS)?$/] > Literal[value=/^srcdoc$/i]",
+          message: "No srcdoc.",
+        },
+        {
+          selector:
+            "CallExpression[callee.property.name=/^setAttribute(NS)?$/] > TemplateLiteral[quasis.0.value.raw=/^srcdoc$/i]",
           message: "No srcdoc.",
         },
         { selector: "AssignmentExpression[left.property.name=/^src[dD]oc$/]", message: "No srcdoc." },
@@ -46,7 +51,7 @@ export default tseslint.config(
         },
         {
           selector:
-            "CallExpression[callee.property.name=/^(write|writeln)$/]:matches([callee.object.name='document'], [callee.object.property.name='document'])",
+            "CallExpression:matches([callee.property.name=/^(write|writeln)$/], [callee.property.value=/^(write|writeln)$/]):matches([callee.object.name='document'], [callee.object.property.name='document'], [callee.object.property.value='document'])",
           message: "No document.write.",
         },
       ],

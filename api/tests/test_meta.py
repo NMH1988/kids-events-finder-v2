@@ -257,6 +257,37 @@ def test_a_failed_error_reply_is_logged_by_type_only(caplog):
     assert all(record.exc_info is None for record in caplog.records)
 
 
+def test_a_lifespan_error_after_shutdown_complete_stays_quiet(caplog):
+    """uvicorn refuses a second shutdown reply; that error must not carry the first one out."""
+    import asyncio
+
+    from uvicorn import Config
+    from uvicorn.lifespan.on import LifespanOn
+
+    from api.app.security.requests import QuietErrors
+
+    async def broken(scope, receive, send):
+        """Finish startup and shutdown, then fail with a message that must not be logged."""
+        await receive()
+        await send({"type": "lifespan.startup.complete"})
+        await receive()
+        await send({"type": "lifespan.shutdown.complete"})
+        raise RuntimeError("secret detail https://example.test/?apikey=x")
+
+    async def run():
+        """Drive the app through uvicorn's own lifespan handler."""
+        lifespan = LifespanOn(Config(app=QuietErrors(broken), lifespan="on", log_config=None))
+        await lifespan.startup()
+        await lifespan.shutdown()
+
+    caplog.set_level("DEBUG")
+    asyncio.run(run())
+    assert "api_lifespan_error phase=shutdown type=RuntimeError" in caplog.text
+    assert "api_lifespan_reply_failed type=AssertionError" in caplog.text
+    assert "secret detail" not in caplog.text
+    assert all(record.exc_info is None for record in caplog.records)
+
+
 def test_fastapi_telemetry_is_off_even_when_auto_configure_is_set(monkeypatch):
     """No OpenTelemetry tracing, metrics, logs or spans, whatever the environment says (2.10)."""
     monkeypatch.setenv("FASTAPI_OTEL_AUTO_CONFIGURE", "true")
