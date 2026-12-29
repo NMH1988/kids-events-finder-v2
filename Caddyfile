@@ -1,0 +1,24 @@
+# Local runs and CI (T6.1): HTTPS on localhost with Caddy's internal certificate authority, the
+# exact security headers, no HSTS (the production file sends it) and no access log, so no query
+# string such as ?age= is ever logged (LEGAL 2.7, 2.10). Run from the repository root after
+# `pnpm build` and `node web/scripts/csp.ts`:  caddy run --config Caddyfile
+{
+	admin off
+	skip_install_trust
+	http_port 8080
+	https_port 8443
+	# Handler errors (such as an upstream that is down) are not logged: their lines carry the
+	# request URI. No site below has a `log` directive, so there is no access log either.
+	log default {
+		output stderr
+		exclude http.log.error
+	}
+}
+
+import caddy/snippets.caddy
+
+https://localhost:8443 {
+	tls internal
+	import .caddy/csp.caddy
+	import app
+}

@@ -1,0 +1,12 @@
+{
+  "about": "Absolute URLs that may appear in web/dist without being loaded (LEGAL 3.4, T6.1). Each entry is a URL prefix and the reason it is safe. A load (src, link href, CSS url(), import, importScripts, fetch, a service worker precache entry) from another host always fails, whatever this list says.",
+  "entries": [
+    { "prefix": "http://www.w3.org/2000/svg", "reason": "SVG namespace identifier in React DOM; never fetched." },
+    { "prefix": "http://www.w3.org/1999/xlink", "reason": "XLink namespace identifier in React DOM; never fetched." },
+    { "prefix": "http://www.w3.org/XML/1998/namespace", "reason": "XML namespace identifier in React DOM; never fetched." },
+    { "prefix": "http://www.w3.org/1998/Math/MathML", "reason": "MathML namespace identifier in React DOM; never fetched." },
+    { "prefix": "https://react.dev/errors/", "reason": "React's error-decoder link inside minified error messages; only text, never fetched." },
+    { "prefix": "https://seroval.pages.dev/docs/errors/", "reason": "Error-message link of seroval (TanStack Start's serializer); only text, never fetched." },
+    { "prefix": "https://transitous.org/sources/", "reason": "Transitous attribution text from packages/meta/meta.json, shown to the parent; a link they may click, never loaded." }
+  ]
+}

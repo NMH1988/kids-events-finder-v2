@@ -1,0 +1,13 @@
+# pnpm workspace of the v2 web app (T6.1, TARGET_ARCHITECTURE 7.6).
+packages:
+  - web
+  - packages/*
+
+# Install scripts of dependencies stay off; a package that needs one is added here by name,
+# after review, and pnpm fails on any other that asks (supply chain, T6.1).
+onlyBuiltDependencies: []
+strictDepBuilds: true
+# A new version is installed only once it has been public for three days (in minutes).
+minimumReleaseAge: 4320
+# Exact versions in package.json.
+savePrefix: ""

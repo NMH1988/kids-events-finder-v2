@@ -18,3 +18,15 @@ __pycache__/
 *.egg-info/
 .pytest_cache/
 .ruff_cache/
+
+# Node and the v2 web build
+node_modules/
+web/dist/
+web/.output/
+web/.tanstack/
+web/test-results/
+web/playwright-report/
+.caddy/
+
+# Error logs of the client generator (they hold local paths)
+openapi-ts-error-*.log
