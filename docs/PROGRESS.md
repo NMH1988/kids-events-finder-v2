@@ -24,7 +24,7 @@ Keep the entry short and record what the code does not say: decisions, gotchas, 
 
 ## Entries
 
-- [2026-12-29 · T6.4 Phone, tablet and desktop layouts, WebKit in CI, slice 1: ticket and criteria · PR pending (issue none yet)](progress/2026-12-29-T6.4.md)
+- [2026-12-29 · T6.4 Phone, tablet and desktop layouts, WebKit in CI, slice 1: ticket and criteria · PR #42 (issue none yet)](progress/2026-12-29-T6.4.md)
 - [2026-12-18 · T1.14 Per-reviewer shell command allowlist instead of the shell tripwire · PR #38 (closes #34)](progress/2026-12-18-T1.14.md)
 - [2026-12-20 · T1.15 Invite-code store in the guard: ticket and criteria · PR #40 (refs #39)](progress/2026-12-20-T1.15.md)
 - [2026-12-15 · T3.3 Invite codes and rate limits · PR #22 (closes #21)](progress/2026-12-15-T3.3.md)
