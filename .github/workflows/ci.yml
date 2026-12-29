@@ -46,6 +46,8 @@ jobs:
       - name: CI tools in their own environment (hashed list)
         run: |
           python -m venv "$RUNNER_TEMP/tools"
+          # pip reads a list only after this check has: no line it could read another way.
+          python -m scripts.check_installed_lock requirements/ci-tools.txt
           "$RUNNER_TEMP/tools/bin/python" -m pip install --require-hashes --no-deps --only-binary :all: -r requirements/ci-tools.txt
           "$RUNNER_TEMP/tools/bin/python" -m pip freeze --all > "$RUNNER_TEMP/tools-freeze.txt"
           python -m scripts.check_installed_lock requirements/ci-tools.txt "$RUNNER_TEMP/tools-freeze.txt"
@@ -54,11 +56,20 @@ jobs:
         # The export reads uv.lock only; the project itself is built by the locked setuptools.
         run: |
           "$RUNNER_TEMP/tools/bin/uv" export --frozen --offline --no-emit-project --extra dev --output-file "$RUNNER_TEMP/app-requirements.txt" > /dev/null
+          python -m scripts.check_installed_lock "$RUNNER_TEMP/app-requirements.txt"
           python -m pip install --require-hashes --no-deps --only-binary :all: -r "$RUNNER_TEMP/app-requirements.txt"
           python -m pip install --no-deps --no-build-isolation -e .
           python -m pip check
           python -m pip freeze --exclude-editable > "$RUNNER_TEMP/app-freeze.txt"
           python -m scripts.check_installed_lock "$RUNNER_TEMP/app-requirements.txt" "$RUNNER_TEMP/app-freeze.txt"
+          # Every installed package is required by another. Each environment is checked by the
+          # other one's interpreter, and -I -S asks for its directories without running its .pth.
+          app_purelib="$(python -I -S -c 'import sysconfig; print(sysconfig.get_path("purelib"))')"
+          app_platlib="$(python -I -S -c 'import sysconfig; print(sysconfig.get_path("platlib"))')"
+          tools_purelib="$("$RUNNER_TEMP/tools/bin/python" -I -S -c 'import sysconfig; print(sysconfig.get_path("purelib"))')"
+          tools_platlib="$("$RUNNER_TEMP/tools/bin/python" -I -S -c 'import sysconfig; print(sysconfig.get_path("platlib"))')"
+          "$RUNNER_TEMP/tools/bin/python" -m scripts.check_installed_reasons --path "$app_purelib" --path "$app_platlib" --root "kids-events-finder[dev]" --allow pip
+          python -m scripts.check_installed_reasons --path "$tools_purelib" --path "$tools_platlib" --roots-file requirements/ci-tools.in
 
       - name: Install pnpm and the npm packages (lockfile only, install scripts off)
         run: |
@@ -115,6 +126,8 @@ jobs:
           python -m scripts.audit_exceptions > "$RUNNER_TEMP/audit-ignore.txt"
           mapfile -t IGNORE < "$RUNNER_TEMP/audit-ignore.txt"
           "$RUNNER_TEMP/tools/bin/pip-audit" -r "$RUNNER_TEMP/app-freeze.txt" --no-deps --disable-pip --progress-spinner off "${IGNORE[@]}"
+          # The CI tools too; the exceptions are decisions about app packages, so none applies here.
+          "$RUNNER_TEMP/tools/bin/pip-audit" -r "$RUNNER_TEMP/tools-freeze.txt" --no-deps --disable-pip --progress-spinner off
 
       - name: Install Caddy (release binary, checksum verified)
         run: |

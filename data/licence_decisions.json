@@ -250,6 +250,16 @@
       "decision": "allowed",
       "decided_on": "2026-12-29",
       "reason": "MIT, read in the wheel's LICENSE; named only by a classifier. Only in the CI tools environment (requirements/ci-tools.txt), never installed with the app. Owner decision 2026-12-29 (T6.3)."
+    },
+    {
+      "ecosystem": "python",
+      "package": "setuptools",
+      "version": "84.2.1",
+      "licence": "MIT",
+      "source": "License-Expression",
+      "decision": "allowed",
+      "decided_on": "2026-12-29",
+      "reason": "Declares MIT, but the wheel bundles autocommand 2.2.2 (LGPL-3.0), which is not on the 6.4 list. Accepted as a build tool in CI and on the owner's computer, unmodified and never shipped with the app; a new version needs its bundled parts read again. Owner decision 2026-12-29 (T6.3)."
     }
   ],
   "pending": []

@@ -49,6 +49,7 @@ dev = [
 
 # uv.lock holds every package's version and hashes, transitive ones too (T6.3, LEGAL 6.4): only for
 # CPython 3.14 on CI's Linux and the owner's Windows, from wheels only, and uv never fetches a Python.
+# exclude-newer: a new release waits three days, as pnpm's minimumReleaseAge (owner decision 2026-12-30).
 [tool.uv]
 environments = [
     "sys_platform == 'linux' and platform_machine == 'x86_64' and python_full_version < '3.15'",
@@ -60,6 +61,7 @@ required-environments = [
 ]
 no-build = true
 python-downloads = "never"
+exclude-newer = "3 days"
 
 [tool.setuptools.packages.find]
 include = ["src*", "api*"]

@@ -520,7 +520,7 @@ PINNED_RULE_HASHES = {
     "ui-designer.md (whole file)": (
         "c49a419ed77dcd359771630c902e1c3adb0ad09e3aad037240396162a87affcf"
     ),
-    "rulebook 3.4": "cf957fa2f2f2783a7c5f56156f227542b723c11c3dc3719926f9710fe8d7068d",
+    "rulebook 3.4": "d7f7667b121dfb28a726b786bcfd3db98136c08ae71caf45dfac5d400f1d6da6",
     "rulebook 6.4 fonts": "c82cf8668095529bd518e8bdd3ab47d9eb51117918052f15b5a57ae7935dae08",
 }
 

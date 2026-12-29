@@ -118,6 +118,71 @@ def test_every_package_comes_from_pypi_with_a_version_and_hashes():
             assert re.fullmatch(r"sha256:[0-9a-f]{64}", wheel["hash"]), name
 
 
+def test_every_file_is_downloaded_from_pypis_file_host():
+    """Each wheel and sdist URL points at files.pythonhosted.org over HTTPS."""
+    for name, package in REGISTRY_PACKAGES.items():
+        files = package["wheels"] + ([package["sdist"]] if "sdist" in package else [])
+        for file in files:
+            assert file["url"].startswith("https://files.pythonhosted.org/"), name
+
+
+def test_new_releases_wait_three_days_before_they_are_locked():
+    """pyproject asks uv for the waiting time, and the lock was resolved with it."""
+    assert PROJECT["tool"]["uv"]["exclude-newer"] == "3 days"
+    assert LOCK["options"]["exclude-newer-span"] == "P3D"
+
+
+# (sys_platform, platform_machine, python_full_version, whether the lock is for it)
+SAMPLES = [
+    ("linux", "x86_64", "3.14.0", True),
+    ("win32", "AMD64", "3.14.0", True),
+    ("linux", "x86_64", "3.15.0", False),
+    ("win32", "AMD64", "3.15.0", False),
+    ("darwin", "x86_64", "3.14.0", False),
+    ("darwin", "arm64", "3.14.0", False),
+    ("linux", "aarch64", "3.14.0", False),
+    ("win32", "ARM64", "3.14.0", False),
+]
+
+
+def covered(markers: list[str]) -> list[bool]:
+    """Return for each sample environment whether one of the markers holds there."""
+    return [
+        any(
+            Marker(marker).evaluate(
+                PYTHON
+                | {"sys_platform": system, "platform_machine": machine}
+                | {"python_full_version": version, "python_version": version[:4]}
+            )
+            for marker in markers
+        )
+        for system, machine, version, _ in SAMPLES
+    ]
+
+
+def test_the_lock_was_resolved_for_pyprojects_python_and_platforms():
+    """A change of requires-python or of [tool.uv] without a re-lock fails."""
+    assert LOCK["requires-python"] == PROJECT["project"]["requires-python"]
+    settings = PROJECT["tool"]["uv"]
+    expected = [wanted for *_, wanted in SAMPLES]
+    for key, marked in (
+        ("environments", "supported-markers"),
+        ("required-environments", "required-markers"),
+    ):
+        assert covered(settings[key]) == covered(LOCK[marked]) == expected, key
+
+
+def test_setuptools_has_a_recorded_licence_decision():
+    """setuptools declares MIT but bundles an LGPL part, so its version needs the decision."""
+    version = PACKAGES["setuptools"]["version"]
+    assert any(
+        entry["ecosystem"] == "python"
+        and canonicalize_name(entry["package"]) == "setuptools"
+        and entry["version"] == version
+        for entry in decisions_file()["decisions"]
+    )
+
+
 @pytest.mark.parametrize("platform", ["linux", "windows"])
 def test_every_package_of_a_platform_has_a_wheel_for_it(platform):
     """No install on either platform builds from source."""

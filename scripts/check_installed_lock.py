@@ -3,11 +3,15 @@
 CI compares `pip freeze` with the requirements file it installed from: the export of uv.lock for
 the app, requirements/ci-tools.txt for the tools. A package that is installed but not listed, or
 listed at another version, is a problem; so is any line that cannot be read as an exact
-name==version on either side (fail closed). A listed package that is not installed is fine: it
-belongs to the other platform. Only the standard library is used, since this runs before the app
-is installed.
+name==version with SHA-256 hashes (fail closed). A listed package that is not installed is fine:
+it belongs to the other platform.
 
-Run: python -m scripts.check_installed_lock REQUIREMENTS FREEZE
+pip must never read a list differently from this script, so only printable ASCII, tabs and LF or
+CRLF line ends are accepted, no encoding declaration (pip would decode the file with it), no
+`${VARIABLE}` (pip expands it) and no option but --hash. CI checks a list before pip installs it.
+Only the standard library is used, since this runs before the app is installed.
+
+Run: python -m scripts.check_installed_lock REQUIREMENTS [FREEZE]
 """
 
 import re
@@ -18,8 +22,11 @@ _NAME = r"[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?"
 _VERSION = r"[A-Za-z0-9][A-Za-z0-9.+!_-]*"
 _REQUIREMENT = re.compile(rf"({_NAME})\s*(?:\[[A-Za-z0-9._,\s-]*\])?\s*==\s*({_VERSION})")
 _FROZEN = re.compile(rf"({_NAME})==({_VERSION})")
-_HASH = re.compile(r"(?<!\S)--hash[=\s]\s*[a-z0-9]+:[0-9a-fA-F]+(?!\S)")
-_COMMENT = re.compile(r"(^|\s)#.*$")
+_HASH = re.compile(r"--hash=sha256:[0-9a-fA-F]{64}")
+# pip's own patterns (pip/_internal/req/req_file.py): comments and encoding declarations.
+_COMMENT = re.compile(r"(^|\s+)#.*$")
+_ENCODING = re.compile(rb"coding[:=]\s*([-\w.]+)")
+USAGE = "usage: python -m scripts.check_installed_lock REQUIREMENTS [FREEZE]"
 
 
 def normalise_name(name: str) -> str:
@@ -27,35 +34,51 @@ def normalise_name(name: str) -> str:
     return re.sub(r"[-_.]+", "-", name).lower()
 
 
+def refusals(data: bytes) -> list[str]:
+    """Return why a file's bytes could be read in two ways (empty when they cannot)."""
+    found = []
+    rest = data.replace(b"\r\n", b"\n")
+    if any(byte > 0x7E or (byte < 0x20 and byte not in b"\n\t") for byte in rest):
+        found.append("a byte that is not printable ASCII, tab, LF or CRLF")
+    if any(_ENCODING.search(line) for line in data.split(b"\n")[:2]):
+        found.append("an encoding declaration in the first two lines")
+    return found
+
+
 def logical_lines(text: str) -> list[str]:
-    """Return the file's lines without comments, backslash continuations joined."""
-    lines, pending = [], ""
+    """Return the file's lines as pip reads them: continuations joined, then comments removed."""
+    joined, pending = [], []
     for line in text.splitlines():
-        comment_only = line.lstrip().startswith("#")
-        line = _COMMENT.sub("", line).rstrip()
-        if line.endswith("\\") and not comment_only:
-            pending += line[:-1] + " "
+        comment = _COMMENT.match(line)
+        if line.endswith("\\") and not comment:
+            pending.append(line.strip("\\"))
             continue
-        joined = (pending + line).strip()
-        pending = ""
-        if joined:
-            lines.append(joined)
-    if pending.strip():
-        lines.append(pending.strip())
-    return lines
+        pending.append(" " + line if comment else line)
+        joined.append("".join(pending))
+        pending = []
+    if pending:
+        joined.append("".join(pending))
+    return [line for line in (_COMMENT.sub("", raw).strip() for raw in joined) if line]
 
 
 def parse_requirements(text: str) -> tuple[dict[str, set[str]], list[str]]:
-    """Return {name: versions} of a requirements file, and the lines that are not exact pins."""
+    """Return {name: versions} of a requirements file, and what is wrong with its lines."""
     locked: dict[str, set[str]] = {}
     found = []
     for line in logical_lines(text):
-        requirement = _HASH.sub("", line).split(";", 1)[0].strip()
+        words = line.split()
+        hashes = [word for word in words if _HASH.fullmatch(word)]
+        rest = [word for word in words if not _HASH.fullmatch(word)]
+        requirement = " ".join(rest).split(";", 1)[0].strip()
         match = _REQUIREMENT.fullmatch(requirement)
-        if match:
-            locked.setdefault(normalise_name(match[1]), set()).add(match[2])
-        else:
-            found.append(f"requirement is not an exact name==version: {line}")
+        if not match or "$" in line or any(word.startswith("-") for word in rest):
+            found.append(f"requirement is not an exact name==version with hashes: {line}")
+            continue
+        if not hashes:
+            found.append(f"requirement has no SHA-256 hash: {line}")
+        locked.setdefault(normalise_name(match[1]), set()).add(match[2])
+    if not locked:
+        found.append("the requirements file names no package")
     return locked, found
 
 
@@ -78,8 +101,6 @@ def problems(requirements: str, freeze: str) -> list[str]:
     locked, found = parse_requirements(requirements)
     installed, unread = parse_freeze(freeze)
     found += unread
-    if not locked:
-        found.append("the requirements file names no package")
     if not installed:
         found.append("the freeze output names no package")
     for name, version in installed:
@@ -92,20 +113,27 @@ def problems(requirements: str, freeze: str) -> list[str]:
 
 
 def main(argv: list[str]) -> int:
-    """Compare the two files; print the problems with exit code 1, or the count of packages."""
-    if len(argv) != 2:
-        print(
-            "usage: python -m scripts.check_installed_lock REQUIREMENTS FREEZE",
-            file=sys.stderr,
-        )
+    """Check the list, and with a freeze file what is installed; print problems with exit 1."""
+    if len(argv) not in (1, 2):
+        print(USAGE, file=sys.stderr)
         return 2
-    requirements, freeze = (Path(path).read_text(encoding="utf-8") for path in argv)
-    found = problems(requirements, freeze)
+    contents = [Path(path).read_bytes() for path in argv]
+    found = [
+        f"{path}: {why}"
+        for path, data in zip(argv, contents, strict=True)
+        for why in refusals(data)
+    ]
+    if not found:
+        texts = [data.decode("ascii") for data in contents]
+        found = problems(*texts) if len(texts) == 2 else parse_requirements(texts[0])[1]
     if found:
         for line in found:
             print(f"installed lock: {line}", file=sys.stderr)
         return 1
-    print(f"{len(parse_freeze(freeze)[0])} installed, all in the lock")
+    if len(argv) == 2:
+        print(f"{len(parse_freeze(texts[1])[0])} installed, all in the lock")
+    else:
+        print(f"{len(logical_lines(texts[0]))} requirements, all exact and hashed")
     return 0
 
 

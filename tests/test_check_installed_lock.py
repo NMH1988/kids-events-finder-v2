@@ -78,7 +78,7 @@ def test_hashes_markers_comments_and_continuations_are_read():
 
 def test_two_versions_for_two_markers_are_both_accepted():
     """A package locked at one version per platform may be installed at either."""
-    lock = "a==1 ; sys_platform == 'linux'\na==2 ; sys_platform == 'win32'\n"
+    lock = f"a==1 ; sys_platform == 'linux' {HASH}\na==2 ; sys_platform == 'win32' {HASH}\n"
     assert cil.problems(lock, "a==2") == []
 
 
@@ -94,6 +94,10 @@ def test_two_versions_for_two_markers_are_both_accepted():
         "--index-url https://example.invalid/simple",
         "jinja2 @ https://example.invalid/jinja2.whl",
         "jinja2==3.1.6 --no-binary",
+        f"a==1 {HASH} --index-url https://example.invalid/simple",
+        f"a==1 ; python_version > '3' --config-settings=x=y {HASH}",
+        f"a==1 ; python_version > '${{HOME}}' {HASH}",
+        f"a==1\t--pre {HASH}",
     ],
 )
 def test_a_requirement_that_is_not_an_exact_pin_fails(line):
@@ -136,7 +140,10 @@ def test_main_exit_codes(tmp_path, capsys):
     freeze.write_text("leftpad==1.0\n", encoding="utf-8")
     assert cil.main([str(lock), str(freeze)]) == 1
     assert "leftpad" in capsys.readouterr().err
-    assert cil.main([str(lock)]) == 2
+    assert cil.main([str(lock)]) == 0
+    assert "5 requirements, all exact and hashed" in capsys.readouterr().out
+    assert cil.main([]) == 2
+    assert cil.main([str(lock)] * 3) == 2
     assert "usage" in capsys.readouterr().err
 
 
@@ -148,3 +155,59 @@ def test_the_ci_tools_list_is_fully_pinned_and_hashed():
     assert {"pip", "uv", "pip-audit"} <= locked.keys()
     lines = cil.logical_lines(text)
     assert lines and all("--hash=sha256:" in line for line in lines)
+    assert cil.refusals((ROOT / "requirements" / "ci-tools.txt").read_bytes()) == []
+    assert cil.main([str(ROOT / "requirements" / "ci-tools.txt")]) == 0
+
+
+@pytest.mark.parametrize(
+    "hashes",
+    ["", "--hash=sha512:" + "a" * 128, "--hash=sha256:abc", f"{HASH} --hash=md5:{'a' * 32}"],
+)
+def test_a_requirement_without_a_sha256_hash_only_fails(hashes):
+    """No hash, another algorithm or a short digest is a problem."""
+    assert cil.parse_requirements(f"a==1 {hashes}\n")[1]
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        b"# coding: utf-7\na==1\n",
+        b"a==1\n# -*- coding=latin-1 -*-\n",
+        b"a==1  # encoding: rot13\n",
+        b"a==1\x0bleftpad==1\n",
+        b"a==1\x0c\n",
+        b"a==1\x1cb==2\n",
+        b"a==1\x1d\n",
+        b"a==1\x1e\n",
+        b"a==1\rb==2\n",
+        b"a==1\x00\n",
+        b"a==1\x7f\n",
+        b"\xef\xbb\xbfa==1\n",
+        b"a==1 # \xc2\x85\n",
+    ],
+)
+def test_bytes_pip_could_read_differently_are_refused(tmp_path, capsys, data):
+    """Encoding declarations, control characters and non-ASCII bytes stop the check."""
+    assert cil.refusals(data)
+    path = tmp_path / "list.txt"
+    path.write_bytes(data)
+    assert cil.main([str(path)]) == 1
+    assert "installed lock:" in capsys.readouterr().err
+    freeze = tmp_path / "freeze.txt"
+    freeze.write_bytes(b"a==1\n")
+    assert cil.main([str(path), str(freeze)]) == 1
+    path.write_text(f"a==1 {HASH}\n", encoding="utf-8")
+    freeze.write_bytes(data)
+    assert cil.main([str(path), str(freeze)]) == 1
+
+
+def test_plain_lf_crlf_and_tabs_are_accepted():
+    """The bytes uv writes are read."""
+    assert cil.refusals(b"# x\r\n#   y\r\na==1 \\\r\n\t--hash=x\n# coding: far down\n") == []
+
+
+def test_continuations_are_joined_as_pip_joins_them():
+    """A backslash before a space continues nothing, and a comment ends a continuation."""
+    assert cil.logical_lines("a==1 \\ \n--x\n") == ["a==1 \\", "--x"]
+    assert cil.logical_lines("a==1 \\\n# c \\\nb==2\n") == ["a==1", "b==2"]
+    assert cil.logical_lines("a==\\\n1\n") == ["a==1"]
